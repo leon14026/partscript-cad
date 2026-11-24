@@ -6,7 +6,7 @@ import { ModelBuilder } from '../src/engine/build.ts';
 import { extrudeFlat } from '../src/engine/extrude.ts';
 import type { OpenScadFactory } from '../src/engine/scad.ts';
 import { exampleProjects } from '../src/examples.ts';
-import { featureScript, lengthText, lit, planRecipe, plus, quantitiesOf, times, type Plan } from '../src/export/featurescript.ts';
+import { axisAngle, featureScript, lengthText, lit, planRecipe, plus, quantitiesOf, times, type Plan } from '../src/export/featurescript.ts';
 import { findVariables, linkParameters } from '../src/export/parameters.ts';
 import { loadLibrary } from './libraries.ts';
 
@@ -190,4 +190,61 @@ test('every exact part of every example follows its plan to the same volume, and
   // A part with an offset or slot of unequal circles is refused. Today none of the examples has one.
   assert.deepEqual(Object.fromEntries(refused), {});
   assert.ok(followed > 0);
+});
+
+/** The matrix OpenSCAD writes for rotate([a, b, c]), in degrees: turn about X, then Y, then Z. Twelve numbers, the translation 0. */
+function turned(a: number, b: number, c: number) {
+  const [ca, sa, cb, sb, cc, sc] = [a, b, c].flatMap((angle) => [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)]);
+  const rows = [
+    [cc * cb, cc * sb * sa - sc * ca, cc * sb * ca + sc * sa],
+    [sc * cb, sc * sb * sa + cc * ca, sc * sb * ca - cc * sa],
+    [-sb, cb * sa, cb * ca],
+  ];
+  return rows.flatMap((row) => [...row, 0]);
+}
+
+test('a turn becomes an axis and an angle that rebuild the matrix', () => {
+  assert.equal(axisAngle(turned(0, 0, 0)), null);
+  const quarter = axisAngle(turned(0, 0, 30))!;
+  near(quarter.angle, Math.PI / 6);
+  assert.deepEqual(quarter.axis.map((value) => Number(value.toFixed(9))), [0, 0, 1]);
+  for (const turn of [[90, 0, 0], [0, 180, 0], [180, 0, 0], [0, 0, 180], [45, 30, 60], [0, 0, -120], [10, 150, -90], [120, 120, 120]] as const) {
+    // OpenSCAD writes six significant digits, so the matrices here have them too.
+    const m = turned(turn[0], turn[1], turn[2]).map((value) => Number(value.toPrecision(6)));
+    const { axis, angle } = axisAngle(m)!;
+    near(Math.hypot(...axis), 1);
+    // Rodrigues: R = cos I + (1 - cos) a aT + sin [a]x.
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    const [x, y, z] = axis;
+    const rebuilt = [
+      [c + (1 - c) * x * x, (1 - c) * x * y - s * z, (1 - c) * x * z + s * y],
+      [(1 - c) * x * y + s * z, c + (1 - c) * y * y, (1 - c) * y * z - s * x],
+      [(1 - c) * x * z - s * y, (1 - c) * y * z + s * x, c + (1 - c) * z * z],
+    ];
+    rebuilt.forEach((row, i) => row.forEach((value, j) => assert.ok(Math.abs(value - m[i * 4 + j]) < 1e-5, `${turn}: row ${i}, column ${j}: ${value} against ${m[i * 4 + j]}`)));
+  }
+});
+
+test('a turned part is written with rotationAround, and a cut tool of a flat difference reaches past both faces', async () => {
+  const pocket = await planOf('difference() { cube([30, 30, 15]); translate([15, 15, 15]) rotate([0, 0, 30]) cube([10, 6, 8], center = true); }');
+  assert.ok('steps' in pocket.plan);
+  const text = featureScript([{ names: pocket.found.names, recipe: pocket.found.recipe }], []).text;
+  assert.match(text, /transform\(vector\(0 \* millimeter, 0 \* millimeter, 0 \* millimeter\)\) \* rotationAround\(line\(vector\(0, 0, 0\) \* meter, vector\(0, 0, 1\)\), 0\.523598776 \* radian\)/);
+  assert.doesNotMatch(text, /transform\(\[\[/);
+  // The hole of an 8 mm plate is cut by a tool 10 mm tall that starts 1 mm below it, so the tool's faces are not in the plate's.
+  const plate = await planOf('linear_extrude(8) difference() { polygon([[0, 0], [30, 0], [30, 10], [10, 10], [10, 30], [0, 30]]); translate([4, 4]) circle(d = 3); }');
+  assert.ok('steps' in plate.plan);
+  const tool = plate.plan.steps.find((step) => step.op === 'cylinder')!;
+  assert.ok(tool.op === 'cylinder' && tool.z.value === -1 && tool.h.value === 10);
+  near(follow(plate.plan), 8 * (500 - 2.25 * Math.PI));
+});
+
+test('a half turn that OpenSCAD rounded to six digits is still a half turn about the right axis', () => {
+  // rotate(a = 180, v = [1, 1, 0]) is R = 2 a aT - I with a = (1, 1, 0) / sqrt 2: [[0, 1, 0], [1, 0, 0], [0, 0, -1]]. Six digits of noise on it:
+  const noisy = [3e-7, 1, -2e-7, 0, 1, -4e-7, 3e-7, 0, 2e-7, -3e-7, -1, 0];
+  const { axis, angle } = axisAngle(noisy)!;
+  assert.equal(angle, Math.PI);
+  near(axis[0], Math.SQRT1_2, 1e-5);
+  near(axis[1], Math.SQRT1_2, 1e-5);
+  assert.equal(axis[2], 0);
 });

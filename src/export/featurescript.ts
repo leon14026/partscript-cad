@@ -40,10 +40,10 @@ function quantity(value: number, expression: Expression | null): Quantity {
 /** One step of the plan. Every result is named by the queries that find it (`leaves`), because a Boolean keeps one of the bodies it is given. */
 export type Step =
   | { op: 'box'; query: string; corner: Quantity[]; far: Quantity[] }
-  | { op: 'cylinder'; query: string; x: Quantity; y: Quantity; r: Quantity; h: Quantity }
+  | { op: 'cylinder'; query: string; x: Quantity; y: Quantity; z: Quantity; r: Quantity; h: Quantity }
   | { op: 'cone'; query: string; r1: Quantity; r2: Quantity; h: Quantity }
   | { op: 'sphere'; query: string; r: Quantity }
-  | { op: 'prism'; query: string; ring: Quantity[][]; h: Quantity }
+  | { op: 'prism'; query: string; ring: Quantity[][]; z: Quantity; h: Quantity }
   | { op: 'union' | 'intersection'; of: string[] }
   | { op: 'difference'; base: string[]; cuts: string[] }
   | { op: 'move'; of: string[]; matrix: number[]; shift: Quantity[] };
@@ -77,7 +77,10 @@ export function planRecipe(recipe: Recipe, quantities: Quantity[]): Plan {
 
   const zero = lit(0);
 
-  function prism(ring: Quantity[][], h: Quantity): string[] {
+  /** A cut tool of a flat difference reaches 1 mm past both faces of what it cuts, so no face of the tool lies in a face of the part. */
+  const reach = (h: Quantity, z: Quantity) => ({ h: plus(h, lit(2)), z: plus(z, lit(-1)) });
+
+  function prism(ring: Quantity[][], h: Quantity, z: Quantity = zero): string[] {
     // A rectangle along the axes is a box: nothing to sketch.
     if (ring.length === 4) {
       const xs = [...new Set(ring.map((point) => cylinderRound(point[0].value)))];
@@ -87,18 +90,18 @@ export function planRecipe(recipe: Recipe, quantities: Quantity[]): Plan {
         const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
         const pick = (axis: 0 | 1, wanted: number) => ring.find((point) => cylinderRound(point[axis].value) === wanted)![axis];
         const { query } = leaf();
-        steps.push({ op: 'box', query, corner: [pick(0, x0), pick(1, y0), zero], far: [pick(0, x1), pick(1, y1), h] });
+        steps.push({ op: 'box', query, corner: [pick(0, x0), pick(1, y0), z], far: [pick(0, x1), pick(1, y1), plus(z, h)] });
         return [query];
       }
     }
     const { query } = leaf(' + "ex"');
-    steps.push({ op: 'prism', query, ring, h });
+    steps.push({ op: 'prism', query, ring, z, h });
     return [query];
   }
 
-  function disc(x: Quantity, y: Quantity, r: Quantity, h: Quantity): string[] {
+  function disc(x: Quantity, y: Quantity, r: Quantity, h: Quantity, z: Quantity = zero): string[] {
     const { query } = leaf();
-    steps.push({ op: 'cylinder', query, x, y, r, h });
+    steps.push({ op: 'cylinder', query, x, y, z, r, h });
     return [query];
   }
 
@@ -110,7 +113,7 @@ export function planRecipe(recipe: Recipe, quantities: Quantity[]): Plan {
   }
 
   /** A flat shape with the height of its extrusion. The numbers are read in the order `recipeNumbers` finds them. */
-  function flat(shape: Flat, h: Quantity): string[] {
+  function flat(shape: Flat, h: Quantity, z: Quantity = zero): string[] {
     switch (shape.kind) {
       case 'convex': {
         const discs = shape.discs.map(() => ({ x: read(), y: read(), r: read() }));
@@ -121,13 +124,13 @@ export function planRecipe(recipe: Recipe, quantities: Quantity[]): Plan {
         const distinct = [...new Map(discs.map((item) => [`${item.x.value},${item.y.value}`, item])).values()];
         if (radius <= 0) {
           if (corners.length < 3) throw new Refused('a flat shape with no area');
-          return prism(corners.map((item) => [item.x, item.y]), h);
+          return prism(corners.map((item) => [item.x, item.y]), h, z);
         }
-        if (distinct.length === 1) return disc(distinct[0].x, distinct[0].y, distinct[0].r, h);
+        if (distinct.length === 1) return disc(distinct[0].x, distinct[0].y, distinct[0].r, h, z);
         // The outline of equal circles is their centres' polygon, a strip of width r along each edge, and the circles.
         const pieces: string[][] = [];
         const edges: [typeof corners[0], typeof corners[0]][] = corners.length === 2 ? [[corners[0], corners[1]]] : corners.map((item, i) => [item, corners[(i + 1) % corners.length]]);
-        if (corners.length >= 3) pieces.push(prism(corners.map((item) => [item.x, item.y]), h));
+        if (corners.length >= 3) pieces.push(prism(corners.map((item) => [item.x, item.y]), h, z));
         for (const [a, b] of edges) {
           const [dx, dy] = [b.x.value - a.x.value, b.y.value - a.y.value];
           const length = Math.hypot(dx, dy);
@@ -142,18 +145,19 @@ export function planRecipe(recipe: Recipe, quantities: Quantity[]): Plan {
           };
           // For two circles the strip runs both ways; for a polygon, outwards only (its inside is already the polygon).
           const back = corners.length === 2 ? -1 : 0;
-          pieces.push(prism([out(a, back), out(b, back), out(b, 1), out(a, 1)], h));
+          pieces.push(prism([out(a, back), out(b, back), out(b, 1), out(a, 1)], h, z));
         }
-        for (const item of distinct) pieces.push(disc(item.x, item.y, item.r, h));
+        for (const item of distinct) pieces.push(disc(item.x, item.y, item.r, h, z));
         return join('union', pieces);
       }
       case 'polygon': {
         const ring = (points: Point[]) => points.map(() => [read(), read()]);
         const outer = ring(shape.outer);
         const holes = shape.holes.map(ring);
-        const body = prism(outer, h);
+        const body = prism(outer, h, z);
         if (!holes.length) return body;
-        const cuts = holes.map((hole) => prism(hole, h));
+        const past = reach(h, z);
+        const cuts = holes.map((hole) => prism(hole, past.h, past.z));
         steps.push({ op: 'difference', base: body, cuts: cuts.flat() });
         return body;
       }
@@ -161,11 +165,12 @@ export function planRecipe(recipe: Recipe, quantities: Quantity[]): Plan {
         throw new Refused('an offset of a flat shape');
       case 'union':
       case 'intersection': {
-        const parts = shape.items.map((item) => flat(item, h));
+        const parts = shape.items.map((item) => flat(item, h, z));
         return parts.length ? join(shape.kind as 'union' | 'intersection', parts) : [];
       }
       case 'difference': {
-        const [base, ...cuts] = shape.items.map((item) => flat(item, h));
+        const past = reach(h, z);
+        const [base, ...cuts] = shape.items.map((item, i) => (i === 0 ? flat(item, h, z) : flat(item, past.h, past.z)));
         if (cuts.length) steps.push({ op: 'difference', base, cuts: cuts.flat() });
         return base;
       }
@@ -256,13 +261,13 @@ function stepText(step: Step, index: number) {
     case 'box':
       return [`fCuboid(context, ${stepId(step.query)}, { "corner1" : ${vector(...step.corner)}, "corner2" : ${vector(...step.far)} });`];
     case 'cylinder':
-      return [`fCylinder(context, ${stepId(step.query)}, { "bottomCenter" : ${vector(step.x, step.y, lit(0))}, "topCenter" : ${vector(step.x, step.y, step.h)}, "radius" : ${lengthText(step.r)} });`];
+      return [`fCylinder(context, ${stepId(step.query)}, { "bottomCenter" : ${vector(step.x, step.y, step.z)}, "topCenter" : ${vector(step.x, step.y, plus(step.z, step.h))}, "radius" : ${lengthText(step.r)} });`];
     case 'cone':
       return [`psCone(context, ${stepId(step.query)}, ${lengthText(step.r1)}, ${lengthText(step.r2)}, ${lengthText(step.h)});`];
     case 'sphere':
       return [`psSphere(context, ${stepId(step.query)}, ${lengthText(step.r)});`];
     case 'prism':
-      return [`psPrism(context, ${stepId(step.query)}, [${step.ring.map(([x, y]) => `vector(${lengthText(x)}, ${lengthText(y)})`).join(', ')}], ${lengthText(step.h)});`];
+      return [`psPrism(context, ${stepId(step.query)}, [${step.ring.map(([x, y]) => `vector(${lengthText(x)}, ${lengthText(y)})`).join(', ')}], ${lengthText(step.h)}, ${lengthText(step.z)});`];
     case 'union':
       return [`opBoolean(context, ${id}, { "tools" : ${queryOf(step.of)}, "operationType" : BooleanOperationType.UNION });`];
     case 'intersection':
@@ -270,13 +275,46 @@ function stepText(step: Step, index: number) {
     case 'difference':
       return [`opBoolean(context, ${id}, { "tools" : ${queryOf(step.cuts)}, "targets" : ${queryOf(step.base)}, "operationType" : BooleanOperationType.SUBTRACTION });`];
     case 'move': {
-      const m = step.matrix;
-      const turned = ![m[0] - 1, m[1], m[2], m[4], m[5] - 1, m[6], m[8], m[9], m[10] - 1].every((entry) => Math.abs(entry) < 1e-9);
       const shift = vector(...step.shift);
-      const change = turned ? `transform([[${number6(m[0])}, ${number6(m[1])}, ${number6(m[2])}], [${number6(m[4])}, ${number6(m[5])}, ${number6(m[6])}], [${number6(m[8])}, ${number6(m[9])}, ${number6(m[10])}]], ${shift})` : `transform(${shift})`;
+      const turn = axisAngle(step.matrix);
+      // A turn is written as an axis and an angle: a matrix of 9 digits is not exactly a rotation, and an axis and angle always is.
+      const change = turn
+        ? `transform(${shift}) * rotationAround(line(vector(0, 0, 0) * meter, vector(${turn.axis.map(number6).join(', ')})), ${number6(turn.angle)} * radian)`
+        : `transform(${shift})`;
       return [`opTransform(context, ${id}, { "bodies" : ${queryOf(step.of)}, "transform" : ${change} });`];
     }
   }
+}
+
+/**
+ * The turn in the first three rows of a move's matrix, as a unit axis and an angle in radians, or null for no turn. OpenSCAD writes six digits, so
+ * the matrix is a little off: an angle within a thousandth of a degree of a round one is that angle, and an angle within 0.1 degrees of a half turn is
+ * one (the cosine is flat there, so a tiny error in the matrix shows as a large one in the angle). A half turn takes its axis from the diagonal,
+ * because the sine that the usual formula divides by is 0 there.
+ */
+export function axisAngle(m: number[]): { axis: [number, number, number]; angle: number } | null {
+  const [r00, r01, r02, , r10, r11, r12, , r20, r21, r22] = m;
+  let angle = Math.acos(Math.max(-1, Math.min(1, (r00 + r11 + r22 - 1) / 2)));
+  if (angle < 1e-6) return null;
+  const degrees = (angle * 180) / Math.PI;
+  const snapped = Math.round(degrees * 1000) / 1000;
+  if (Math.abs(degrees - snapped) < 1.5e-4) angle = (snapped * Math.PI) / 180;
+  let axis: [number, number, number];
+  if (Math.PI - angle < 2e-3) {
+    angle = Math.PI;
+    const [x, y, z] = [Math.sqrt(Math.max(0, (r00 + 1) / 2)), Math.sqrt(Math.max(0, (r11 + 1) / 2)), Math.sqrt(Math.max(0, (r22 + 1) / 2))];
+    const [xy, xz, yz] = [(r01 + r10) / 4, (r02 + r20) / 4, (r12 + r21) / 4];
+    if (x >= y && x >= z) axis = [x, xy / x, xz / x];
+    else if (y >= z) axis = [xy / y, y, yz / y];
+    else axis = [xz / z, yz / z, z];
+  } else {
+    const sine = 2 * Math.sin(angle);
+    axis = [(r21 - r12) / sine, (r02 - r20) / sine, (r10 - r01) / sine];
+  }
+  // A component of the axis that is only noise is 0, and the axis is a unit vector again.
+  const cleaned = axis.map((value) => (Math.abs(value) < 1e-6 ? 0 : value));
+  const length = Math.hypot(...cleaned);
+  return { axis: [cleaned[0] / length, cleaned[1] / length, cleaned[2] / length], angle };
 }
 
 function number6(value: number) {
@@ -288,9 +326,10 @@ function stepId(query: string) {
   return /qCreatedBy\((id \+ "s\d+")/.exec(query)![1];
 }
 
-const helpers = `function psPrism(context is Context, id is Id, points is array, height is ValueWithUnits)
+const helpers = `// A prism: the polygon of points on the plane z = level, extruded up by height.
+function psPrism(context is Context, id is Id, points is array, height is ValueWithUnits, level is ValueWithUnits)
 {
-    var sketch = newSketchOnPlane(context, id + "sk", { "sketchPlane" : plane(vector(0, 0, 0) * meter, vector(0, 0, 1), vector(1, 0, 0)) });
+    var sketch = newSketchOnPlane(context, id + "sk", { "sketchPlane" : plane(vector(0 * meter, 0 * meter, level), vector(0, 0, 1), vector(1, 0, 0)) });
     for (var i = 0; i < size(points); i += 1)
     {
         skLineSegment(sketch, "e" ~ i, { "start" : points[i], "end" : points[(i + 1) % size(points)] });
@@ -398,10 +437,10 @@ function collectNames(step: Step, found: Set<string>) {
   const quantities: Quantity[] = [];
   switch (step.op) {
     case 'box': quantities.push(...step.corner, ...step.far); break;
-    case 'cylinder': quantities.push(step.x, step.y, step.r, step.h); break;
+    case 'cylinder': quantities.push(step.x, step.y, step.z, step.r, step.h); break;
     case 'cone': quantities.push(step.r1, step.r2, step.h); break;
     case 'sphere': quantities.push(step.r); break;
-    case 'prism': quantities.push(...step.ring.flat(), step.h); break;
+    case 'prism': quantities.push(...step.ring.flat(), step.z, step.h); break;
     case 'move': quantities.push(...step.shift); break;
     default: break;
   }
