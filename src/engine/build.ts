@@ -8,6 +8,7 @@ import { drawPart } from '../drawing/views.ts';
 import { assemblyView } from '../drawing/assembly.ts';
 import type { DrawingResult, PartDrawing } from '../drawing/types.ts';
 import { measure } from './measure.ts';
+import { buildRecipe, type PartRecipe } from '../export/recipe.ts';
 import { evaluateScad, inspectProject, renderMesh, type Evaluation, type LibraryFiles, type LibraryLoader, type OpenScadFactory } from './scad.ts';
 import { buildSolid, meshToSolid, previewSolid, writeAssemblyStep } from './solid.ts';
 import { fileSolids, pickBody, pickComponent, readStructure, SelectionError } from './stepTree.ts';
@@ -30,6 +31,8 @@ type CachedSolid = (
 ) & {
   /** The first color() in the part's shapes, used when part() gives no color. */
   color?: Color;
+  /** What OpenSCAD evaluated the part to. Kept for the export recipe (src/export/recipe.ts). Absent for an imported file. */
+  nodes?: CsgNode[];
 };
 
 /**
@@ -219,6 +222,7 @@ export class ModelBuilder {
         solid = { kind: 'faceted', stl, mesh: { ...shown, volume, quality: 'faceted', reason } };
       }
       solid.color = firstColor(nodes);
+      solid.nodes = nodes;
       if (solid.kind === 'exact') {
         const rounds = flatRounds(nodes);
         if (rounds.length) solid.mesh.flatRounds = rounds;
@@ -336,15 +340,18 @@ export class ModelBuilder {
     }
   }
 
-  async build(files: ProjectFiles, entry: string, progress: (stage: BuildStage) => void = () => {}, assets: ProjectAssets = {}): Promise<BuiltModel> {
-    const started = performance.now();
+  /**
+   * Evaluates the entry file and every part file with OpenSCAD, with no geometry work: the parts, and the shapes of each. `defines` sets top-level
+   * numbers before the files run, as OpenSCAD's -D does, which the export's parameter fit uses to see what moves when a number changes.
+   */
+  async #evaluateProject(files: ProjectFiles, entry: string, assets: ProjectAssets, progress: (stage: BuildStage) => void, defines: Record<string, number> = {}) {
     const needs = inspectProject(files, entry, assets);
     const mounted = await this.#libraries(needs.libraries, progress);
     // The STL files that import() reads are written next to the project files when OpenSCAD runs.
     const importedMeshes: ProjectAssets = Object.fromEntries(needs.meshes.map((name) => [name, assets[name]]));
     progress('evaluate');
     // An asset can be built on its own, to look at it and measure it.
-    const main = Object.hasOwn(assets, entry) ? undefined : await evaluateScad(files, entry, this.#createOpenScad, mounted, importedMeshes);
+    const main = Object.hasOwn(assets, entry) ? undefined : await evaluateScad(files, entry, this.#createOpenScad, mounted, importedMeshes, defines);
     const isAssembly = main !== undefined && main.records.length > 0;
     let assembly: AssemblySpec;
     let inline = new Map<number, CsgNode>();
@@ -372,13 +379,19 @@ export class ModelBuilder {
     const messages = main ? [...main.messages] : [];
     for (const { file } of assembly.parts) {
       if (file === undefined || evaluations.has(file) || Object.hasOwn(assets, file)) continue;
-      const evaluation = await evaluateScad(files, file, this.#createOpenScad, mounted, importedMeshes);
+      const evaluation = await evaluateScad(files, file, this.#createOpenScad, mounted, importedMeshes, defines);
       if (evaluation.records.length) {
         throw new CadError(`${file} declares parts of its own. An assembly inside an assembly is unavailable in this version.`, undefined, file);
       }
       evaluations.set(file, evaluation);
       for (const message of evaluation.messages) if (messages.length < 12) messages.push(message);
     }
+    return { assembly, isAssembly, inline, main, evaluations, messages };
+  }
+
+  async build(files: ProjectFiles, entry: string, progress: (stage: BuildStage) => void = () => {}, assets: ProjectAssets = {}): Promise<BuiltModel> {
+    const started = performance.now();
+    const { assembly, isAssembly, inline, main, evaluations, messages } = await this.#evaluateProject(files, entry, assets, progress);
 
     progress('model');
     const used = new Set<CachedSolid>();
@@ -461,6 +474,44 @@ export class ModelBuilder {
     } finally {
       this.#kernel.releaseSince(mark);
     }
+  }
+
+  /**
+   * The recipe of each distinct part, for the Onshape and SolidWorks exports (docs/PLAN.md, Phase 14): the solids it is made of and how they are
+   * joined, or the reason it has none. Parts that share a solid share a recipe and list every name that uses it. Reads the parts' kept CSG, so it
+   * does no geometry work and holds no handles.
+   */
+  recipe(model: BuiltModel): PartRecipe[] {
+    const groups = new Map<CachedSolid, string[]>();
+    model.entries.forEach((entry, i) => groups.set(entry, [...(groups.get(entry) ?? []), model.assembly.parts[i].name]));
+    return [...groups].map(([entry, names]) => (entry.nodes ? { names, ...buildRecipe(entry.nodes) } : { names, reason: 'an imported file' }));
+  }
+
+  /**
+   * The same recipes as `recipe`, straight from OpenSCAD with no geometry built, and with `defines` set first (OpenSCAD's -D). The export's parameter
+   * fit calls it again with a number changed to see which numbers of each recipe move.
+   */
+  async recipes(files: ProjectFiles, entry: string, assets: ProjectAssets = {}, defines: Record<string, number> = {}): Promise<PartRecipe[]> {
+    const { assembly, inline, main, evaluations } = await this.#evaluateProject(files, entry, assets, () => {}, defines);
+    const groups = new Map<string, { names: string[]; csg?: string }>();
+    assembly.parts.forEach((part, i) => {
+      const node = inline.get(i);
+      const imported = !node && part.file !== undefined && Object.hasOwn(assets, part.file);
+      const csg = node ? childrenText(main!.csg, node) : imported ? undefined : evaluations.get(part.file!)!.csg;
+      const key = csg ?? `\0${part.name}`;
+      const group = groups.get(key);
+      if (group) group.names.push(part.name);
+      else groups.set(key, { names: [part.name], csg });
+    });
+    return [...groups.values()].map(({ names, csg }) => {
+      if (csg === undefined) return { names, reason: 'an imported file' };
+      try {
+        return { names, ...buildRecipe(parseCsg(csg)) };
+      } catch (error) {
+        if (error instanceof CadError) return { names, reason: error.message };
+        throw error;
+      }
+    });
   }
 
   /**

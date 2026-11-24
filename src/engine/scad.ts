@@ -187,6 +187,8 @@ export async function evaluateScad(
   createOpenScad: OpenScadFactory,
   mounted: Record<string, LibraryFiles> = {},
   meshes: ProjectAssets = {},
+  /** Top-level numbers to set before the files run (OpenSCAD's -D). */
+  defines: Record<string, number> = {},
 ): Promise<Evaluation> {
   let firstProblem: string | undefined;
   const messages: string[] = [];
@@ -218,7 +220,7 @@ export async function evaluateScad(
   let status: number | undefined;
   let commandFailed = false;
   try {
-    status = scad.callMain(['--hardwarnings', '-o', csgPath, `/${entry}`]);
+    status = scad.callMain(['--hardwarnings', ...Object.entries(defines).flatMap(([name, value]) => ['-D', `${name}=${value}`]), '-o', csgPath, `/${entry}`]);
   } catch {
     commandFailed = true;
   }

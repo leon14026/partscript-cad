@@ -36,7 +36,7 @@ function cross(a: Vec3, b: Vec3): Vec3 {
  * The 3x4 matrix for kernel.transform. OpenSCAD writes six significant digits, so
  * restore right angles between the axes first, then apply the scale factor.
  */
-function placement(input: unknown, factor = 1) {
+export function placement(input: unknown, factor = 1) {
   const [x, y, z] = input as number[][];
   const a: Vec3 = [x[0], y[0], z[0]];
   const b: Vec3 = [x[1], y[1], z[1]];
