@@ -15,8 +15,8 @@ Written 16 November 2026 for whoever continues this project, human or model. It 
 11. Collision detection, in a pose and while a joint moves (built and pushed 18 November 2026; the owner's tests passed; what the v3 overlaps are is pending his decision)
 12. Drawings: export each part as a dimensioned sheet (built and pushed 18 November 2026, commit `5d0ed3e`; the owner's acceptance is pending)
 13. Partscript as an MCP server for Claude and ChatGPT (optional, proposed, not started)
-14. Export a part as an Onshape FeatureScript feature, with the shared recipe it needs (optional, proposed, not started)
-15. Export a part as a SolidWorks macro (optional, proposed, not started; needs Phase 14's recipe)
+14. Export a part as an Onshape FeatureScript feature, with the shared recipe it needs (optional; built and checked on the branch `phase-14`, not on `main`, with the page entry; the owner's Onshape test packs are running)
+15. Export a part as a SolidWorks macro (optional; built on the branch `phase-14` and checked in Node only, because SolidWorks has never run it; a probe macro for the owner is written)
 
 Phases 1 and 2 come first, in that order. After them, phases 3 to 7 are independent and can be done in any order. Each phase ends in a working, tested, releasable site.
 
@@ -1220,7 +1220,7 @@ Every expected number is worked by hand, and most are the numbers of `test/colli
 
 **Out of scope:** imported STEP and STL files through the tools, editing the owner's files in place, accounts and billing, a Claude plugin of skills beside the server (Claude's documents say partners often ship one, so it can come later), a listing in either product's directory, ChatGPT on a phone and ChatGPT's agent mode (a third-party page says custom apps do not work there).
 
-## Phase 14. Export a part as an Onshape FeatureScript feature (optional, proposed, not started)
+## Phase 14. Export a part as an Onshape FeatureScript feature (optional; on the branch `phase-14`, not merged to `main`)
 
 Asked by the owner on 24 November 2026. He first asked whether SolidWorks could open Partscript parts as editable files. A `.sldprt` cannot be written: it is a closed format with no public specification, and the licensed toolkits that write it run on a server and are paid, which a static site cannot use. A STEP opens as a solid with no feature history. The route left is to make the other program build the part itself, as real features, from a script. He asked for this phase and Phase 15 to be added to the plan, and they are **optional** like Phase 13: nothing else waits for them.
 
@@ -1238,7 +1238,7 @@ A part exported as a `.fs` text file that is pasted into an Onshape Feature Stud
 ### The Onshape emitter
 
 5. `src/export/featurescript.ts` (pure) turns a recipe into the text of one custom feature: a precondition with a length input for each variable, then the primitives, placements and Booleans in the recipe's order, in millimetres. Onshape's default planes are Z up like OpenSCAD's, so no axis change is needed. Assemblies and joints are not exported, because mates cannot be made from FeatureScript: an assembly stays a STEP.
-6. **The page.** An **Export for Onshape** entry in the same places as Drawing (the header on a wide screen, behind the **⋯** menu under 711 px, so the smoke script scopes its selectors as it does for Drawing). It downloads the `.fs` and shows the paste steps. A part the recipe refuses shows its message instead. The manual gets a section, and README and `CLAUDE.md` say so.
+6. **The page.** *(Built 25 November 2026 as one **Editable export** button for both programs.)* An **Export for Onshape** entry in the same places as Drawing (the header on a wide screen, behind the **⋯** menu under 711 px, so the smoke script scopes its selectors as it does for Drawing). It downloads the `.fs` and shows the paste steps. A part the recipe refuses shows its message instead. The manual gets a section, and README and `CLAUDE.md` say so.
 
 ### Status
 
@@ -1251,6 +1251,9 @@ A part exported as a `.fs` text file that is pasted into an Onshape Feature Stud
 - **Measured on the owner's v3.3.1 fan folder (assembly, 7 parts).** One evaluation takes 3.6 s. Four parts have recipes (frame, drum, coupler, roller) and three are refused by name: the tray (`mirror()`), the crank (a `$fn` cylinder) and the rocker (`hull()`). Linking 11 variables (names with drum, roller, coupler, shaft, flange or plate) took 97 s and linked 20 of the frame's 2,179 numbers, 82 of the drum's 2,028, 3 of the coupler's 31 and 14 of the roller's 113; six of the 11 moved no number of these parts. A design's own `assert()` can refuse a nudge (the first run, with every variable moved together, was refused by "Entry bar hits the drum flange" and linked nothing), so each number is now checked with only its own variables moved, and a variable the design refuses is skipped with a note.
 - **What that means for the page.** Link only the variables the owner picks (the list is the top-level numbers of the project's files, 60 at most), run each evaluation as its own job because of the 60 s limit, and show progress, since a design like his costs about 4 s a variable plus the checks. Bringing the crank and the tray into scope needs `$fn` prisms and mirrored moves in the recipe and in the emitter; `hull()` cannot be a feature.
 
+- **The page entry (25 November 2026, on `phase-14`, not on `main`).** The owner asked for the export button, the variable picker and Phase 15 together, then "check and debug at once", and said not to merge to `main` so the published site stays as it is. One **Editable export** button serves both programs: in the header beside Drawing (label hidden under 1180 px, so it is an icon there) and behind the **⋯** menu under 711 px (`.button-export` and `.export-menu-item`, scoped in `scripts/smoke.py` the same way as Drawing). `src/components/ExportDialog.tsx` is a `forwardRef` dialog like `DrawingDialog`; its state (`ExportState`: idle, reading, error, ready, making, done) lives in `App.tsx`. Flow: opening the dialog reads the recipes of the build on screen (the worker's new `recipes` command, which without `defines` reads `ModelBuilder.recipe` of the kept model and with `defines` calls `ModelBuilder.recipes`, so nothing is built twice); the dialog lists each part with its step count or the reason it is left out, and the top-level variables (`findVariables`, 60 at most, with a count of the rest); **Make the files** runs `makeExports` (`src/export/session.ts`) under the page's `query()` and `busy` guard, one worker job for each evaluation, with the step count and the seconds so far and a **Cancel** that is checked before each evaluation (the job in flight finishes; the worker is not killed). A job that reaches the 60 s limit stops the worker, so the page marks the build stale, as it does for any other timeout. Results: `<project>-onshape.fs` and `<project>-solidworks.bas`, each with Download and Copy text and numbered import steps, the linking summary, the notes (`linkParameters` notes, and that SolidWorks gets plain numbers) and the refused parts with their reasons. Both files carry Partscript's volume of each part (`partFacts` from the preview meshes, which are in the part's own coordinates, tested with `at` and `rot`). A rebuild reads the parts again; reopening the dialog for the same build keeps what it made. The manual has a new section 10 (the later sections moved up one; `test/manual.test.ts` checks its limits, every refusal reason by building a small design, and its example against hand-worked numbers: 4 steps, volume 12000 - 62.5π = 11803.650459, 3 numbers linked to `wall` and `w`), and README, Help and `CLAUDE.md` say so.
+- **Phase 15, the SolidWorks emitter (25 November 2026, on `phase-14`).** `src/export/solidworks.ts` turns the same plans into one VBA module: a runtime (`PsBox`, `PsCylinder`, `PsPolygon`, `PsCone`, `PsSphere`, `PsMove`, `PsCombine`, `PsStart`, `PsFinish`) and a `Private Sub Part_<name>` for each part. Sketches go on the Front plane, so OpenSCAD's z is SolidWorks' Z with no axis change (to be confirmed by the probe), a start offset places a primitive at its z, a rotation is split into fixed-axis turns about X, then Y, then Z (`fixedAxisAngles`), a translation of an untouched primitive is folded into it (`foldTranslations`), and long lists of leaves are written as ranges. The macro checks itself: one solid body, the volume within 0.01% of Partscript's and the part box within 0.2 mm + 0.2% (Partscript's box comes from a preview mesh that lies a little inside round surfaces), and its message names the first failing step. Text is ASCII with CRLF and `Option Explicit`, so a misspelt constant is a compile error that names it. `test/solidworks.test.ts` (9 tests) follows each macro with a stand-in interpreter on the OpenCascade kernel and compares the volume with the mesh volume of every example part; it also checks that every `If`, `For` and `Sub` closes and that refused parts are named. **What the tests cannot show is how SolidWorks answers each call.** Unknown until the probe runs: the sign of a positive turn in `InsertMoveCopyBody2` (`PS_TURN`), whether `InsertCombineFeature` takes selection marks or objects, whether a revolve accepts a centerline lying on a profile edge, the number of `swStartOffset`, and whether the default part template is found. `partscript_solidworks_probe.bas` (outside the repository) makes each call on a small part and prints PASS or FAIL with the numbers. Step 3 (SolidWorks equations from the variables) is not built: SolidWorks gets the numbers as they are and the dialog says so. The owner's SolidWorks version is not known yet.
+
 ### What is not known
 
 Neither Onshape nor FeatureScript runs in the workspace, so the text is written without being run. Do this first: the owner pastes a short probe feature into a Feature Studio and reports what it says, so the standard-library names and the code size Onshape accepts are measured before the emitter is written. Expect one or two rounds of fixes afterwards, because an error shows only inside Onshape.
@@ -1261,11 +1264,11 @@ Node, in `test/export.test.ts`, with every expected number worked by hand: a 10 
 
 ### Acceptance
 
-- [ ] Tests pass and `scripts/smoke.py` passes in both modes. *(Mine.)*
+- [x] Tests pass and `scripts/smoke.py` passes in both modes. *(Mine; 289 tests, both smoke modes, 25 November 2026.)*
 - [ ] The owner has pasted the probe feature into an Onshape Feature Studio and said what it reported.
 - [ ] An acceptance pack of six parts (a block with holes, a bracket with a pattern, a cone on a cylinder, an extruded polygon, a rotated pocket, an intersection) is pasted into Onshape, and each part's volume in Mass Properties is within 0.01% of the number Partscript shows. *(His to answer.)*
 - [ ] The owner changes one parameter in the feature's dialog and the part regenerates as expected. *(His to answer.)*
-- [ ] README, Help, the manual and `CLAUDE.md` are updated, and `test/manual.test.ts` passes.
+- [x] README, Help, the manual and `CLAUDE.md` are updated, and `test/manual.test.ts` passes. *(Mine, 25 November 2026: manual section 10.)*
 
 **Defaults chosen, which the owner may change:** one part per file, millimetres, one way, parts only.
 
@@ -1273,7 +1276,7 @@ Node, in `test/export.test.ts`, with every expected number worked by hand: a 10 
 
 ---
 
-## Phase 15. Export a part as a SolidWorks macro (optional, proposed, not started; needs Phase 14's recipe)
+## Phase 15. Export a part as a SolidWorks macro (optional; on the branch `phase-14`, not merged to `main`, never run in SolidWorks)
 
 Asked by the owner on 24 November 2026, with Phase 14. The aim is a part that opens in SolidWorks with a feature tree he can edit. It reuses the recipe, the variable linking and the refusals of Phase 14, so Phase 14 comes first.
 
@@ -1287,17 +1290,17 @@ A `.bas` text file that is imported into SolidWorks' own macro editor (no instal
 2. **The emitter** (`src/export/solidworks.ts`, pure): each primitive becomes a body (a sketch on a reference plane and an extrude; a revolve for a sphere or a cone), placed by its rigid move, and the bodies are combined in the recipe's order (add, subtract, common), so the result matches the CSG exactly. Lengths are converted from millimetres to the metres the API uses. OpenSCAD is Z up and SolidWorks' default is Y up, so the emitter turns the part and the acceptance pack checks the overall sizes.
 3. **Parameters.** SolidWorks global variables and equations, from step 3 of Phase 14, linked to the dimensions. This is the least certain step. If the API cannot do it, the dimensions stay fixed numbers and the part is still editable by double-click.
 4. **Later passes, each its own optional step.** A design-intent pass turns "a block minus some holes" into an extrude and cut-extrudes on faces. A pattern pass turns repeated identical subtrees into a linear or circular pattern. Until it exists, a part with a loop of 200 holes gives 200 features.
-5. **The page.** An **Export for SolidWorks** entry beside Export for Onshape, with the import steps, the manual section and README and `CLAUDE.md` lines.
+5. **The page.** *(Built 25 November 2026 as one shared **Editable export** button, see Phase 14, Status.)* An **Export for SolidWorks** entry beside Export for Onshape, with the import steps, the manual section and README and `CLAUDE.md` lines.
 
 ### Tests and acceptance
 
 Node tests as for Phase 14 (hand-worked volumes from the recipe, the metre conversion, the axis turn, the refusals, snapshots of the text).
 
-- [ ] Tests pass and `scripts/smoke.py` passes in both modes. *(Mine.)*
+- [x] Tests pass and `scripts/smoke.py` passes in both modes. *(Mine; the macro is checked in Node against a stand-in only, 25 November 2026.)*
 - [ ] The owner has said which SolidWorks version he uses.
 - [ ] The same acceptance pack as Phase 14 is built by the macro: each volume in Evaluate > Mass Properties is within 0.01% of Partscript's, and the overall sizes match. *(His to answer.)*
 - [ ] The owner opens one feature and edits a dimension, and the part rebuilds. *(His to answer.)*
-- [ ] README, Help, the manual and `CLAUDE.md` are updated, and `test/manual.test.ts` passes.
+- [x] README, Help, the manual and `CLAUDE.md` are updated, and `test/manual.test.ts` passes. *(Mine, 25 November 2026.)*
 
 **Out of scope:** assemblies and mates, `.sldprt` files, reading SolidWorks files, editing in SolidWorks and sending the change back.
 

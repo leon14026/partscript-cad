@@ -373,6 +373,8 @@ export interface PartInput {
   recipe: Recipe;
   /** The fit's expressions for the recipe's numbers, when the owner linked variables. */
   linked?: LinkedPart;
+  /** Partscript's own volume of the part, mm³, at the numbers exported: Onshape's Mass Properties should agree. */
+  volume?: number;
 }
 
 export interface FeatureScriptResult {
@@ -410,6 +412,7 @@ export function featureScript(parts: PartInput[], variables: Variable[]): Featur
     const inputs = variables.filter((variable) => names.has(variable.name));
     const title = part.names.length > 1 ? `${part.names[0]} (and ${part.names.length - 1} more)` : part.names[0];
     const lines = [
+      ...(part.volume === undefined ? [] : [`// Partscript's volume of ${title.replace(/[\r\n]+/g, ' ')}: ${number(part.volume)} mm3 with the variables as exported. Mass Properties in Onshape should say the same.`]),
       `annotation { "Feature Type Name" : "Partscript ${title.replace(/"/g, "'")}" }`,
       `export const ${name} = defineFeature(function(context is Context, id is Id, definition is map)`,
       '    precondition',

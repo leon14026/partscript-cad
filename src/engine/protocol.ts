@@ -1,4 +1,5 @@
 import type { DrawingResult } from '../drawing/types.ts';
+import type { PartRecipe } from '../export/recipe.ts';
 import type { AssemblySpec } from './assembly.ts';
 
 export const MAX_SOURCE_BYTES = 256 * 1024;
@@ -164,7 +165,9 @@ export type GeometryCommand =
   | { kind: 'export'; id: number; revision: number; pose: Pose }
   | { kind: 'measure'; id: number; revision: number; pose: Pose; picks: MeasurePick[] }
   | { kind: 'collide'; id: number; revision: number; tests: CollisionTest[] }
-  | { kind: 'draw'; id: number; revision: number; pose: Pose };
+  | { kind: 'draw'; id: number; revision: number; pose: Pose }
+  /** The recipes of the parts of the model on screen, or, with `defines` (variables to set first), of the same files evaluated again. */
+  | { kind: 'recipes'; id: number; revision: number; defines?: Record<string, number> };
 
 export type GeometryReply =
   | { kind: 'progress'; id: number; stage: BuildStage }
@@ -173,4 +176,5 @@ export type GeometryReply =
   | { kind: 'measure'; id: number; result: MeasureResult }
   | { kind: 'collide'; id: number; answer: CollisionAnswer }
   | { kind: 'draw'; id: number; result: DrawingResult }
+  | { kind: 'recipes'; id: number; parts: PartRecipe[] }
   | { kind: 'error'; id: number; diagnostic: Diagnostic };

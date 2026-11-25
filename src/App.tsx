@@ -1,9 +1,11 @@
-import { BookOpen, PencilRuler, Box, Boxes, Braces, Check, ChevronDown, ChevronRight, CircleHelp, CodeXml, Download, Ellipsis, FileBox, FileCode2, FilePlus, FileUp, FolderArchive, FolderOpen, HardDrive, LoaderCircle, Pencil, Pin, Play, Plus, Square, Terminal, TriangleAlert, X } from 'lucide-react';
+import { BookOpen, PencilRuler, Box, Boxes, Braces, Check, ChevronDown, ChevronRight, CircleHelp, CodeXml, Download, Ellipsis, FileBox, FileCode2, FileCog, FilePlus, FileUp, FolderArchive, FolderOpen, HardDrive, LoaderCircle, Pencil, Pin, Play, Plus, Square, Terminal, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CodeEditor, type EditorControl } from './components/CodeEditor.tsx';
 import { AssetPanel } from './components/AssetPanel.tsx';
 import { Viewport } from './components/Viewport.tsx';
 import { DrawingDialog, type DrawingState } from './components/DrawingDialog.tsx';
+import { ExportDialog, type ExportState } from './components/ExportDialog.tsx';
+import { ExportCancelled, makeExports, partFacts, readSetup } from './export/session.ts';
 import { defaultOptions } from './drawing/sheet.ts';
 import { clampJoint, defaultPose, fileNamePattern, structureOf, type AssemblySpec } from './engine/assembly.ts';
 import { stemOf, unreadableFormat, formatBytes } from './engine/assets.ts';
@@ -130,6 +132,7 @@ export function App() {
   const examplesMenu = useRef<HTMLDetailsElement>(null);
   const help = useRef<HTMLDialogElement>(null);
   const drawingDialog = useRef<HTMLDialogElement>(null);
+  const exportDialog = useRef<HTMLDialogElement>(null);
   const moreMenu = useRef<HTMLDivElement>(null);
   const tabStrip = useRef<HTMLDivElement>(null);
   const [caret, setCaret] = useState({ line: 1, column: 1, count: 1 });
@@ -142,6 +145,13 @@ export function App() {
   const shownAssembly = useRef<AssemblySpec | undefined>(undefined);
   const [builtRevision, setBuiltRevision] = useState<number | null>(null);
   const [drawn, setDrawn] = useState<DrawingState & { key?: string }>({ status: 'idle' });
+  const [exported, setExported] = useState<ExportState>({ status: 'idle' });
+  /** The variables ticked in the editable export dialog. */
+  const [chosenVariables, setChosenVariables] = useState<string[]>([]);
+  /** The build the dialog's parts were read from, so a rebuild reads them again. */
+  const exportRevision = useRef<number | null>(null);
+  const exportCancel = useRef(false);
+  const exportActive = useRef(false);
   const [notice, setNotice] = useState<Notice>({ kind: 'idle', text: 'Opening the workspace…' });
   const [autosaveReady, setAutosaveReady] = useState(false);
   const [storage, setStorage] = useState<'saving' | 'saved' | 'unavailable'>('saving');
@@ -276,6 +286,81 @@ export function App() {
       setDrawn({ status: 'ready', result, key });
     } catch (error) {
       setDrawn({ status: 'error', message: error instanceof Error ? error.message : 'The drawing could not be made.' });
+    }
+  }
+
+  /** Open the editable export dialog: read the parts' recipes of the build on screen, and offer the variables that could be linked. */
+  async function openExport() {
+    if (!canExport || builtRevision === null) return;
+    exportDialog.current?.showModal();
+    if (exportActive.current) return;
+    if ((exported.status === 'ready' || exported.status === 'done') && exportRevision.current === builtRevision) return;
+    const revision = builtRevision;
+    exportRevision.current = revision;
+    setChosenVariables([]);
+    setExported({ status: 'reading' });
+    try {
+      const parts = await query(async () => {
+        if (busy.current) throw new CadError('The engine is busy with a build or an export. Open Editable export again when it has finished.');
+        busy.current = true;
+        try {
+          return await engine.recipes(revision);
+        } finally {
+          busy.current = false;
+        }
+      });
+      const snapshot = latest.current;
+      setExported({ status: 'ready', setup: readSetup(parts, toFiles(snapshot), snapshot.entry ?? snapshot.active) });
+    } catch (error) {
+      exportRevision.current = null;
+      setExported({ status: 'error', message: error instanceof Error ? error.message : 'The parts could not be read.' });
+    }
+  }
+
+  /** Link the chosen variables, which reads the design again for each, and make both files. The worker's jobs are one at a time, 60 seconds each. */
+  async function makeExportFiles() {
+    if ((exported.status !== 'ready' && exported.status !== 'done') || builtRevision === null || !preview || exportActive.current) return;
+    const { setup } = exported;
+    const revision = builtRevision;
+    const variables = setup.variables.filter((variable) => chosenVariables.includes(variable.name));
+    const stem = stemOf(latest.current.entry ?? latest.current.active);
+    const startedAt = Date.now();
+    let steps = 0;
+    exportCancel.current = false;
+    exportActive.current = true;
+    setExported({ status: 'making', setup, steps, startedAt });
+    try {
+      const outputs = await query(async () => {
+        if (busy.current) throw new CadError('The engine is busy with a build or an export. Make the files again when it has finished.');
+        busy.current = true;
+        try {
+          return await makeExports({
+            parts: setup.parts, variables, facts: partFacts(preview),
+            evaluate: async (defines) => {
+              if (exportCancel.current) throw new ExportCancelled();
+              setExported({ status: 'making', setup, steps: ++steps, startedAt });
+              return engine.recipes(revision, defines);
+            },
+          });
+        } finally {
+          busy.current = false;
+        }
+      });
+      setExported({ status: 'done', setup, outputs, stem });
+    } catch (error) {
+      if (error instanceof ExportCancelled) {
+        setExported({ status: 'ready', setup });
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'The files could not be made.';
+      // A job that runs out of time stops the worker, and the model it held with it.
+      if (/^The job reached|^The geometry worker|^Cancelled/.test(message)) {
+        setBuiltRevision(null);
+        exportRevision.current = null;
+      }
+      setExported({ status: 'error', message });
+    } finally {
+      exportActive.current = false;
     }
   }
 
@@ -627,7 +712,7 @@ export function App() {
               moreMenu.current?.querySelector<HTMLElement>('.more-button')?.focus();
             }
           }}>
-            <button className="button button-quiet more-button" type="button" title="New, Open, Save, Drawing and the manual" aria-label="Files and manual" aria-expanded={moreOpen} aria-controls="file-actions" onClick={() => setMoreOpen(!moreOpen)}>
+            <button className="button button-quiet more-button" type="button" title="New, Open, Save, Drawing, Editable export and the manual" aria-label="Files and manual" aria-expanded={moreOpen} aria-controls="file-actions" onClick={() => setMoreOpen(!moreOpen)}>
               <Ellipsis size={19}/>
             </button>
             <div className={`file-actions${moreOpen ? ' open' : ''}`} id="file-actions" onClick={() => setMoreOpen(false)}>
@@ -645,6 +730,9 @@ export function App() {
               </button>
               <button className="button button-quiet file-action drawing-menu-item" type="button" title={canExport ? 'Make dimensioned drawing sheets of the parts' : 'Run the current code to make drawings'} aria-label="Drawing" disabled={!canExport} onClick={() => void openDrawing()}>
                 <PencilRuler size={17}/><span>Drawing</span>
+              </button>
+              <button className="button button-quiet file-action export-menu-item" type="button" title={canExport ? 'Make an Onshape feature or a SolidWorks macro of the parts' : 'Run the current code to export it for Onshape or SolidWorks'} aria-label="Editable export" disabled={!canExport} onClick={() => void openExport()}>
+                <FileCog size={17}/><span>Editable export</span>
               </button>
               <a className="button button-quiet file-action" href="manual.html" target="_blank" rel="noopener" title="Open the manual in a new tab: how to use the page, and how part() and joint() work" aria-label="Manual">
                 <BookOpen size={17}/><span>Manual</span>
@@ -671,6 +759,9 @@ export function App() {
           )}
           <button className="button button-quiet button-drawing" type="button" aria-label="Drawing" disabled={!canExport} title={canExport ? 'Make dimensioned drawing sheets of the parts' : 'Run the current code to make drawings'} onClick={() => void openDrawing()}>
             <PencilRuler size={16}/><span>Drawing</span>
+          </button>
+          <button className="button button-quiet button-export" type="button" aria-label="Editable export" disabled={!canExport} title={canExport ? 'Make an Onshape feature or a SolidWorks macro of the parts: features you can edit, not a solid with no history' : 'Run the current code to export it for Onshape or SolidWorks'} onClick={() => void openExport()}>
+            <FileCog size={16}/><span>Editable export</span>
           </button>
           <button className="button button-step" type="button" aria-label="Export STEP" disabled={!canExport} title={canExport ? (preview?.isAssembly ? 'Download the assembly as STEP, in the pose shown' : 'Download the current solid as STEP') : 'Run the current code to enable STEP export'} onClick={() => void exportStep()}>
             {stage === 'export' ? <LoaderCircle className="spin" size={16}/> : <Download size={16}/>}<span>Export STEP</span>
@@ -786,6 +877,12 @@ export function App() {
         <button className="help-button" type="button" onClick={() => help.current?.showModal()}><CircleHelp size={15}/><span>Help &amp; source</span></button>
       </footer>
 
+      <ExportDialog
+        ref={exportDialog} state={exported} chosen={chosenVariables} onChosen={setChosenVariables}
+        onMake={() => void makeExportFiles()} onCancel={() => { exportCancel.current = true; }}
+        onClose={() => { if (exportActive.current) exportCancel.current = true; }}
+        onDownload={(file) => download(file.text, file.name, 'text/plain')}
+      />
       <DrawingDialog
         ref={drawingDialog} state={drawn} options={drawingOptions} project={stemOf(doc.entry ?? doc.active)} context={drawingContext}
         onOptions={(drawing) => updateDocument({ ...latest.current, drawing })}
@@ -819,6 +916,8 @@ export function App() {
             <dd>Gears, threads, screws and more come from the BOSL2 library. Start the file with <code>include &lt;BOSL2/std.scad&gt;</code>, add the file you need such as <code>include &lt;BOSL2/gears.scad&gt;</code>, then call <code>spur_gear(mod = 2, teeth = 20, thickness = 8);</code>. The library is about 1.2 MB and downloads the first time a project includes it during a visit. Each run that includes it takes about a quarter of a second longer, so write many parts in one file with <code>part("name") ...</code> rather than one file per part. Gears are exact; threads are faceted, so their STEP has flat faces.</dd>
             <dt>Drawings</dt>
             <dd>Press <strong>Drawing</strong>, beside Export STEP, for a dimensioned sheet of each part, read from its exact solid, with a parts list and balloons on an assembly sheet when there are two or more parts. A plate gets two views and any other part gets front, top, right and an isometric, in third angle projection unless you choose first angle, on ANSI A, A4, A3 or ANSI B. The sheet has the overall sizes, a callout for each kind of round hole, the place of each hole, a hatched section A-A when a hole is blind or counterbored, and a title block whose drawn by, date, revision and material you fill in. What a sheet leaves out is listed under <strong>Not on this sheet</strong>: a faceted part gets overall sizes only, and a hole of an imported STEP is dimensioned when it is wider than Ø4. Download <strong>PDF</strong>, <strong>DXF</strong> or <strong>SVG</strong>. There are no tolerances, because OpenSCAD has none. The settings are saved with the project.</dd>
+            <dt>Editable export</dt>
+            <dd>Press <strong>Editable export</strong>, beside Drawing, to build each part again as features you can edit, instead of a solid with no history. It makes an <strong>Onshape</strong> FeatureScript to paste into a Feature Studio, and a <strong>SolidWorks</strong> macro to run once. Tick the variables (lines such as <code>wall = 3;</code> at the top of your code) that should be inputs of the Onshape feature. A part made of anything but boxes, cylinders, spheres, extruded flat shapes, moves and Booleans is listed as left out, with the reason. The files go one way and hold no joints. The SolidWorks macro has not yet been run in SolidWorks.</dd>
             <dt>Collisions</dt>
             <dd>Parts that share volume are a collision, and parts that only touch are not. The colliding parts turn red, yellow lines show where their surfaces cross, and a card names the pair and gives the overlap in mm³ once the joint has stopped. <strong>Check motion</strong>, the magnifier on a joint, turns it through its whole travel and lists where each pair overlaps. Press a line to go to where it starts. <strong>Stop at collision</strong>, under the joints, holds a joint at the last clear pose. Name a pair that overlaps by design with <code>allow_overlap("shaft", "plate");</code> and it is skipped. A pair that includes a faceted part is found from the preview mesh only. The <strong>Collisions</strong> button in the preview toolbar turns the whole check off and on.</dd>
             <dt>Imported STEP and STL files</dt>
@@ -826,7 +925,7 @@ export function App() {
             <dt>Sharing values</dt>
             <dd>Put shared dimensions in a file such as <code>params.scad</code> and start each part with <code>include &lt;params.scad&gt;</code>. Pin a tab to keep <strong>Run</strong> building the assembly while you edit a part. <strong>New</strong> starts a blank project with one file, the <strong>+</strong> beside the tabs adds a blank file, and the file button next to it adds a <code>.scad</code> file from your computer without replacing anything. <strong>Save project</strong> downloads every file, imported ones included, as one zip a teammate can open.</dd>
             <dt>On a phone</dt>
-            <dd>The page shows the preview or the code, one at a time: use the <strong>Preview</strong> and <strong>Code</strong> buttons under the header. New, Open, Save, Drawing and the manual are behind <strong>⋯</strong>. <strong>Joints</strong> opens a strip under the model. Drag to turn the model, pinch to zoom, and tap in <strong>Measure</strong> where a mouse would click.</dd>
+            <dd>The page shows the preview or the code, one at a time: use the <strong>Preview</strong> and <strong>Code</strong> buttons under the header. New, Open, Save, Drawing, Editable export and the manual are behind <strong>⋯</strong>. <strong>Joints</strong> opens a strip under the model. Drag to turn the model, pinch to zoom, and tap in <strong>Measure</strong> where a mouse would click.</dd>
             <dt>Model limits</dt>
             <dd>In millimetres. A part must have volume, and a file that draws only flat 2D shapes needs <code>linear_extrude()</code>. Libraries other than BOSL2 are unavailable in this version, and <code>text()</code> fails because no fonts are bundled. OpenSCAD evaluates geometry to six significant digits before the solid is built.</dd>
           </dl>

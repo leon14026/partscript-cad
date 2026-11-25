@@ -4,11 +4,11 @@ import occtBinary from 'occt-wasm/dist/occt-wasm.wasm?url';
 import { unzipSync } from 'fflate';
 import { ModelBuilder, type BuiltModel } from './build.ts';
 import { libraries, type LibraryFiles, type OpenScadFactory } from './scad.ts';
-import { CadError, type GeometryCommand, type GeometryReply, type ProjectAssets } from './protocol.ts';
+import { CadError, type GeometryCommand, type GeometryReply, type ProjectAssets, type ProjectFiles } from './protocol.ts';
 
 const scope = self as DedicatedWorkerGlobalScope;
 let builderPromise: Promise<ModelBuilder> | undefined;
-let model: { revision: number; built: BuiltModel } | undefined;
+let model: { revision: number; built: BuiltModel; files: ProjectFiles; entry: string } | undefined;
 /** The project's imported files. The page sends each once, and a build names the ones it uses. */
 const assets: ProjectAssets = {};
 
@@ -103,6 +103,17 @@ scope.onmessage = async ({ data }: MessageEvent<GeometryCommand>) => {
       return;
     }
 
+    if (data.kind === 'recipes') {
+      if (!model || model.revision !== revision || !builderPromise) {
+        throw new CadError('Run the current code before exporting it for Onshape or SolidWorks.');
+      }
+      const builder = await builderPromise;
+      // Without variables the answer is in the build already; with them OpenSCAD reads the same files again, and no solid is built.
+      const parts = data.defines ? await builder.recipes(model.files, model.entry, assets, data.defines) : builder.recipe(model.built);
+      post({ kind: 'recipes', id, parts });
+      return;
+    }
+
     if (data.kind === 'collide') {
       if (!model || model.revision !== revision || !builderPromise) {
         throw new CadError('Run the current code before checking for collisions.');
@@ -119,7 +130,7 @@ scope.onmessage = async ({ data }: MessageEvent<GeometryCommand>) => {
     post({ kind: 'progress', id, stage: 'load' });
     const builder = await loadBuilder();
     const built = await builder.build(data.files, data.entry, (stage) => post({ kind: 'progress', id, stage }), assets);
-    model = { revision, built };
+    model = { revision, built, files: data.files, entry: data.entry };
     // The meshes stay in the builder's cache, so they are copied to the page instead of transferred.
     post({ kind: 'preview', id, model: built.preview });
   } catch (error) {

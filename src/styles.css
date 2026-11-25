@@ -347,13 +347,13 @@ h1, h2, p { margin: 0; }
 .more-menu, .file-actions { display: contents; }
 .more-button, .view-switch { display: none; }
 /* The Drawing button is in the header on a wide screen and behind the ⋯ menu on a phone, where the header has no room for it. */
-.drawing-menu-item { display: none; }
+.drawing-menu-item, .export-menu-item { display: none; }
 .help-touch { display: none; }
 @media (pointer: coarse) { .help-mouse { display: none; } .help-touch { display: inline; } }
 
 @media (min-width: 1440px) { .workspace { grid-template-columns: minmax(395px, 0.74fr) minmax(0, 1.26fr); } }
 @media (max-width: 1030px) { :root { --code-size: 12px; } .workspace { grid-template-columns: minmax(335px, 0.92fr) minmax(0, 1.08fr); } }
-@media (max-width: 1180px) { .file-action span { display: none; } .file-action { padding: 0 8px; } }
+@media (max-width: 1180px) { .file-action span { display: none; } .file-action { padding: 0 8px; } .button-export span { display: none; } .button-export { padding: 0 10px; } }
 @media (max-width: 870px) { .preview-help span { display: none; } }
 @media (max-width: 710px) {
   /* A phone shows one pane at a time, the preview first, and every control is at least 44 px. */
@@ -485,7 +485,38 @@ h1, h2, p { margin: 0; }
   .drawing-form .drawing-wide, .drawing-form label:nth-child(-n+3) { grid-column: auto; }
   .drawing-form input, .drawing-form select, .drawing-part select { height: 44px; font-size: 16px; }
   .drawing-part { max-width: none; }
-  .app-actions > .button-drawing { display: none; }
-  .file-actions .drawing-menu-item { display: flex; }
+  .app-actions > .button-drawing, .app-actions > .button-export { display: none; }
+  .file-actions .drawing-menu-item, .file-actions .export-menu-item { display: flex; }
   .drawing-dialog .button { min-height: 44px; }
+}
+
+/* Editable export: the Onshape feature and the SolidWorks macro. */
+.export-dialog { width: min(760px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); overflow: auto; }
+.export-lead { margin: 0 0 12px; color: #515e63; }
+.export-heading { font-size: 13px; margin: 12px 0 6px; }
+.export-parts { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 4px; }
+.export-parts li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 6px 10px; border-radius: 6px; background: #f3f0e6; }
+.export-parts li span { color: #5d6b70; font-size: 12.5px; }
+.export-parts li.left-out { background: #f6f1e4; }
+.export-parts li.left-out span { color: #8a6a2a; }
+.export-vars { margin: 0 0 14px; padding: 10px 12px 12px; border: 1px solid #dedad0; border-radius: 8px; }
+.export-vars legend { padding: 0 6px; font-weight: 650; font-size: 12.5px; }
+.export-hint { margin: 0 0 8px; color: #5d6b70; font-size: 12.5px; }
+.export-var-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; max-height: 190px; overflow: auto; margin-bottom: 10px; }
+.export-var-list label { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; }
+.export-var-list span { color: #5d6b70; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.export-var-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.export-progress { margin: 0; }
+.export-results { margin-top: 16px; display: grid; gap: 12px; }
+.export-linking { margin: 0; color: #3b484d; }
+.export-file { padding: 12px 14px; border: 1px solid #dedad0; border-radius: 8px; background: #fffefa; }
+.export-file h3 { font-size: 14px; margin: 0 0 4px; }
+.export-detail { margin: 0 0 8px; color: #5d6b70; font-size: 12.5px; overflow-wrap: anywhere; }
+.export-steps { margin: 12px 0 0; padding-left: 20px; color: #515e63; font-size: 12.5px; display: grid; gap: 3px; }
+@media (max-width: 710px) {
+  .export-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .export-dialog .button { min-height: 44px; min-width: 44px; }
+  .export-var-list { grid-template-columns: 1fr; max-height: 260px; }
+  .export-var-list label { min-height: 44px; font-size: 14px; }
+  .export-var-list input { width: 22px; height: 22px; }
 }

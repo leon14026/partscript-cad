@@ -8,7 +8,7 @@ This manual is for a mechanical engineer who knows CAD and does not write code. 
 
 **The page.** The code is on the left and the model on the right. Under the code is the **Build output**, which says what was built, how long it took, and what went wrong if something did.
 
-**On a phone.** On a screen narrower than 711 pixels the page shows one pane at a time. It opens on the **Preview**, and the **Preview** and **Code** buttons under the header switch between the two. The file tabs are one row that you swipe sideways, and the two buttons that add a file (**+** and the file button) stay at its right edge. Choosing an example shows its preview, and a red mark on **Code** means the last build failed, so open it to read the message. The buttons below (New, Open, Save file, Save project and the Manual) and **Drawing** are behind the **⋯** button in the header. The joint sliders start folded into a **Joints** button at the bottom left of the preview. A tap opens them as a strip along the bottom, and the model shrinks to fit above it. Scroll the strip when there are more joints than fit. The file picker behind **Open** shows every file on a phone, because an iPhone greys out a `.STEP` it does not recognise; it still refuses a file that is not CAD. Drag one finger to turn the model, pinch to zoom, and drag two fingers to move it. Every button is at least 44 pixels square.
+**On a phone.** On a screen narrower than 711 pixels the page shows one pane at a time. It opens on the **Preview**, and the **Preview** and **Code** buttons under the header switch between the two. The file tabs are one row that you swipe sideways, and the two buttons that add a file (**+** and the file button) stay at its right edge. Choosing an example shows its preview, and a red mark on **Code** means the last build failed, so open it to read the message. The buttons below (New, Open, Save file, Save project and the Manual), **Drawing** and **Editable export** are behind the **⋯** button in the header. The joint sliders start folded into a **Joints** button at the bottom left of the preview. A tap opens them as a strip along the bottom, and the model shrinks to fit above it. Scroll the strip when there are more joints than fit. The file picker behind **Open** shows every file on a phone, because an iPhone greys out a `.STEP` it does not recognise; it still refuses a file that is not CAD. Drag one finger to turn the model, pinch to zoom, and drag two fingers to move it. Every button is at least 44 pixels square.
 
 **Buttons in the header.**
 
@@ -18,6 +18,7 @@ This manual is for a mechanical engineer who knows CAD and does not write code. 
 - **Save project** (Ctrl or Cmd + S) downloads every file, imported ones included, as one `.partscript.zip`. The zip is named after the file Run builds, so pin your assembly file (below) before you save.
 - **Run** (Ctrl or Cmd + Enter) builds the model. **Cancel** takes its place while a build runs.
 - **Drawing** opens dimensioned sheets of the parts, to download as PDF, DXF or SVG (section 9).
+- **Editable export** makes an Onshape feature and a SolidWorks macro that build each part again as editable features (section 10).
 - **Export STEP** downloads the model you see. For an assembly it writes one named, coloured component per part, in the pose shown.
 - **Examples** opens a menu of ready projects: a swivel arm, a crank-rocker linkage, a gear and cam, and four single parts. They are a good way to see how a finished file looks.
 
@@ -84,7 +85,7 @@ linear_extrude(height = 5)
   }
 ```
 
-**`$fn`.** OpenSCAD lets you set `$fn` to say how many flat sides a round shape has. Do not set it for parts that should be round. A `cylinder` with `$fn` is a many-sided prism, and its holes are polygons in the STEP file. Section 11 explains this, and the build output warns you when it happens.
+**`$fn`.** OpenSCAD lets you set `$fn` to say how many flat sides a round shape has. Do not set it for parts that should be round. A `cylinder` with `$fn` is a many-sided prism, and its holes are polygons in the STEP file. Section 12 explains this, and the build output warns you when it happens.
 
 ## 3. Parts
 
@@ -414,7 +415,7 @@ difference() {
 }
 ```
 
-The library is about 1.2 MB and downloads the first time a project includes it during a visit. Each run that includes it takes about a quarter of a second longer. Other libraries are not available, and a build that includes one says so. The gear is exact. A thread is faceted (section 11). For a round bore, cut your own cylinder as above, because the library's own shaft hole is a coarse polygon.
+The library is about 1.2 MB and downloads the first time a project includes it during a visit. Each run that includes it takes about a quarter of a second longer. Other libraries are not available, and a build that includes one says so. The gear is exact. A thread is faceted (section 12). For a round bore, cut your own cylinder as above, because the library's own shaft hole is a coarse polygon.
 
 ## 7. Importing STEP and STL files
 
@@ -555,7 +556,7 @@ The scale is the first of 1:1, 1:2, 1:5, 1:10, 1:20 and 1:50 at which the views 
 - A place along a view that would crowd another is left off.
 - The part or the assembly is too large for the sheet at 1:50, or the parts list or the balloons do not fit. Choose a larger sheet.
 
-**Exact, faceted and imported parts.** An exact part (section 11) is drawn from its solid, with the hole sizes read as above. A faceted part has only flat faces to read, so it is drawn with its outline and the edges where the surface turns by more than 28 degrees, which is the rule the preview uses. It gets overall dimensions and no hole callouts, and its sheet says it is faceted. An imported STEP is drawn like an exact part, with its hidden lines off unless you choose **Always**, and a hole is dimensioned only when it is wider than Ø4. An imported STL is faceted.
+**Exact, faceted and imported parts.** An exact part (section 12) is drawn from its solid, with the hole sizes read as above. A faceted part has only flat faces to read, so it is drawn with its outline and the edges where the surface turns by more than 28 degrees, which is the rule the preview uses. It gets overall dimensions and no hole callouts, and its sheet says it is faceted. An imported STEP is drawn like an exact part, with its hidden lines off unless you choose **Always**, and a hole is dimensioned only when it is wider than Ø4. An imported STL is faceted.
 
 **Files.** The three buttons download what the dialog shows.
 
@@ -569,13 +570,78 @@ With the **All … sheets** box ticked, which is the default when there is more 
 
 On a phone, **Drawing** is behind the **⋯** button, and the dialog is one column, with the sheet at the top and the settings below it.
 
-## 10. Collisions
+## 10. Editable export for Onshape and SolidWorks
+
+A STEP file is a solid with no history. Onshape and SolidWorks open it as one body whose sizes you cannot change by editing a dimension. Press **Editable export**, beside **Drawing**, for the other kind of file: a script that builds each part again inside the program, one feature at a time, so the part has a feature tree you can open and edit. Run the code first. The files are made from the code of the last build.
+
+```scad
+// Run it, press Editable export, and tick wall and w.
+wall = 3;
+w = 40;
+part("block") {
+  difference() {
+    cube([w, 30, 10]);
+    translate([wall, wall, -1]) cylinder(d = 5, h = 12);
+  }
+}
+```
+
+The dialog makes two files, named after the project.
+
+| File | For | What it is |
+| --- | --- | --- |
+| `-onshape.fs` | Onshape | A FeatureScript. You paste it into a Feature Studio, and each part becomes a feature in the toolbar of a Part Studio. |
+| `-solidworks.bas` | SolidWorks | A macro. You run it once, and it builds each part in a new document. |
+
+Each has a **Download** button and a **Copy text** button, for pasting on a computer where the file is out of reach. The dialog lists the parts first, each with its number of steps, or with the reason it is left out. Two parts with the same geometry share one feature.
+
+**In Onshape.**
+
+1. Open a document and add a Feature Studio (the **+** at the bottom of the window).
+2. Keep the two lines Onshape writes first, and paste the whole file below them.
+3. Open a Part Studio of the same document. The features are at the right-hand end of its toolbar: add one.
+4. In **Evaluate**, **Mass Properties**, the volume should match the one in the comment above the feature.
+
+**In SolidWorks.**
+
+1. Choose **Tools**, **Macro**, **New**, and give the macro any name.
+2. In the macro editor, choose **File**, **Import File**, and pick the `.bas` file.
+3. Put the cursor in the procedure `main` of the module `Partscript` and press F5. Each part is built in a new document.
+4. A message lists each part with its volume, or the first step that went wrong.
+
+**The SolidWorks macro has not yet been run in SolidWorks.** It is written from SolidWorks' documentation and checked in the tests against a stand-in that follows each call with the same kernel as the page, so the geometry it asks for is right. How SolidWorks answers each call is not yet confirmed. The macro checks itself: after each part it compares the volume (to within 0.01 %) and the overall size with Partscript's, and a message that says a step failed names the step.
+
+**Variables, for Onshape.** The dialog lists the numbers your files set at the top, as lines such as `wall = 3;`, from the file Run builds and then the others, up to 60 of them. Tick the ones you want to change in Onshape. A ticked variable becomes an input of the feature, so changing it there changes the part. Partscript finds out which numbers a variable controls by reading the design again with it changed, so each variable costs one more run of the design. The work is limited to 150 seconds, and when the time runs out the dialog says how many variables it looked at. A number that moves in a straight line with the variable is linked, and the link is checked with two more runs where every variable moves at once. Anything that fails the check stays a plain number, and the dialog says so under **Notes**: for example, a variable that changes how a part is made, or one that a check in your own code refuses to change (an `assert`). A variable that changes nothing is named. **Cancel** stops the work and leaves the dialog as it was. SolidWorks gets plain numbers: you change one by double-clicking the feature.
+
+**What can be exported.** A part is exported when it is made of these:
+
+- `cube`, `sphere`, and `cylinder`, which includes a cone,
+- `linear_extrude` of a flat shape made of circles, squares, polygons (with holes), slots and rounded corners of circles that are all the same size, and unions, differences and intersections of those,
+- `translate` and `rotate`, and
+- `union`, `difference` and `intersection`.
+
+A part made of anything else is left out of both files, the others are exported as usual, and the dialog says why under **Left out**. The reason reads after "it uses". The ones you are likely to meet:
+
+| Reason | What to change |
+| --- | --- |
+| `hull()` | Build the shape from the ones above. `minkowski()` and `rotate_extrude()` are left out in the same way. |
+| `an offset of a flat shape` | `offset()` under a `linear_extrude`. Draw the outline with `polygon`, or round a corner with circles. |
+| `scale()` | Give the dimensions directly. |
+| `mirror()` | Build the part the other way round. |
+| `a cylinder with $fn` | A `cylinder` or a `sphere` with `$fn` is a many-sided solid, not a round one (section 12). Leave `$fn` out. A sphere says `sphere with $fn`. |
+| `an imported file` | An imported STEP or STL has no history to write. |
+
+**What the files do not hold.** They go one way: a change made in Onshape or SolidWorks does not come back. Each part is built at its own origin, as you wrote it, before `at`, `rot` or a joint place it, so the joints and the pose of an assembly are not exported. Use **Export STEP** for those. Colours are not exported.
+
+On a phone, **Editable export** is behind the **⋯** button, and the dialog is one column.
+
+## 11. Collisions
 
 The preview checks whether parts overlap, in every pose you set. Two parts collide when they share volume. Parts that only touch, on a face, along an edge or at a corner, do not collide.
 
 - **In a pose.** A part that overlaps another turns red, yellow lines show where their surfaces cross, and a card in the preview names the pair. A moment after a joint stops, the card gives the overlap in cubic millimetres, worked out on the exact solids. If the exact solids say the parts only touch, the red goes away. Parts you have hidden with **Parts** are still checked.
 - **A part inside another.** A part that sits wholly inside a solid part is a collision too, even though no surface crosses. A part that sits in a hollow of another is not.
-- **Faceted parts.** A faceted part has no exact solid to measure (section 11), so a pair that includes one is found from the preview mesh alone, and the card says so. It shows no volume.
+- **Faceted parts.** A faceted part has no exact solid to measure (section 12), so a pair that includes one is found from the preview mesh alone, and the card says so. It shows no volume.
 
 **Switching it off.** The **Collisions** button in the preview toolbar turns collision detection off and on. It appears when the model has two or more parts, and it starts on. When it is off the page does no collision work: nothing turns red, and the card, **Check motion** and **Stop at collision** are hidden. The setting belongs to the page and is kept in this browser between visits. The code does not hold it, and `allow_overlap` does not change it.
 
@@ -636,7 +702,7 @@ allow_overlap(): give two part names in quotes, for example allow_overlap("shaft
 - It checks parts against each other, and not a part against itself.
 - The preview of a round surface lies up to a thousandth of its radius inside the true surface, so a very tight fit is judged on the exact solids and not on the preview.
 
-## 11. Exact and faceted
+## 12. Exact and faceted
 
 The build output says whether each part is **exact** or **faceted**. It matters for the STEP file you export.
 
@@ -698,7 +764,7 @@ design.scad: 1 cylinder or circle is a 6-sided polygon in STEP, not true round (
 
 A circle with `$fn` inside a `linear_extrude` counts the same way. Set `$fn` only where you want flat sides.
 
-## 12. When something goes wrong
+## 13. When something goes wrong
 
 A build that fails shows a red message in the Build output, with the file and line beside it when they are known. Click the file and line to jump there. Here are the common ones.
 
@@ -857,7 +923,7 @@ This model has no solid volume. Check the dimensions and Boolean operations.
 
 **A file that Open refuses.** Open takes only `.scad`, `.step`, `.stp`, `.stl` and project zips. OpenSCAD code in a `.txt` file has to be renamed to end in `.scad`.
 
-## 13. Limits
+## 14. Limits
 
 | What | Limit |
 | --- | --- |
@@ -881,7 +947,7 @@ This model has no solid volume. Check the dimensions and Boolean operations.
 - Mates solved from faces, and a warning for parts that come close without touching.
 - The joints themselves in the STEP file. STEP carries the parts in the pose shown, and not the joints.
 
-## 14. Cheat sheet
+## 15. Cheat sheet
 
 **Shapes.**
 

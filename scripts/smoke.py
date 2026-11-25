@@ -450,6 +450,93 @@ with sync_playwright() as p:
         page.keyboard.press('Escape')
         print(f'{name}: ok')
 
+    def check_export():
+        # The Editable export dialog: a part with a hole gets an Onshape feature whose dialog has the linked variable, and a SolidWorks macro that
+        # checks its own volume. A part with hull() is listed as left out, and never reaches either file.
+        name = 'editable export'
+
+        def build(source):
+            page.click('.cm-content')
+            page.keyboard.press('Control+A')
+            page.keyboard.type(source, delay=3)
+            page.keyboard.press('Control+Enter')
+            return wait_built()
+
+        def download(label, file):
+            with page.expect_download() as taken:
+                page.click(f'dialog.export-dialog section[aria-label="{label}"] button:has-text("Download")')
+            path = shots / file
+            taken.value.save_as(str(path))
+            return taken.value.suggested_filename, path.read_bytes()
+
+        notice = build('wall = 3; w = 40; part("block") difference() { cube([w, 30, 10]); translate([wall, wall, -1]) cylinder(d = 5, h = 12); } part("hulled") hull() { cube(5); translate([10, 0, 0]) sphere(3); }')
+        if 'Built' not in notice or page.locator('.output-message.error').count():
+            problems.append(f'{name}: the design should build: {notice!r}')
+            return
+        page.click('.app-actions > button.button-export')
+        page.wait_for_selector('dialog.export-dialog[open] .export-parts li', timeout=60000)
+        rows = page.locator('dialog.export-dialog .export-parts li').all_inner_texts()
+        rows = [' '.join(row.split()) for row in rows]
+        if len(rows) != 2 or not rows[0].startswith('block') or 'step' not in rows[0] or not rows[1].startswith('hulled') or 'left out: it uses hull()' not in rows[1]:
+            problems.append(f'{name}: the parts list should show block with its steps and hulled left out: {rows}')
+        names = page.locator('dialog.export-dialog .export-var-list label code').all_inner_texts()
+        if names != ['wall', 'w']:
+            problems.append(f'{name}: the variables offered should be wall and w: {names}')
+        page.check('dialog.export-dialog .export-var-list label:has-text("wall") input')
+        label = page.inner_text('dialog.export-dialog .dialog-actions button.button-step')
+        if 'Link 1 variable' not in label:
+            problems.append(f'{name}: the button should offer to link one variable: {label!r}')
+        page.click('dialog.export-dialog .dialog-actions button.button-step')
+        page.wait_for_selector('dialog.export-dialog section.export-file', timeout=120000)
+        if page.locator('dialog.export-dialog section.export-file').count() != 2:
+            problems.append(f'{name}: both the Onshape and the SolidWorks file should be offered')
+        linking = ' '.join(page.inner_text('dialog.export-dialog .export-linking').split())
+        if not linking.startswith('Linked ') or 'to wall' not in linking:
+            problems.append(f'{name}: the linking summary should say what was linked to wall: {linking!r}')
+        page.screenshot(path=str(shots / f"smoke-{'software-' if args.software else ''}export.png"))
+        file_name, fs = download('Onshape', 'export.fs')
+        text = fs.decode('utf-8')
+        if not file_name.endswith('-onshape.fs') or 'isLength(definition.wall' not in text or "Partscript's volume of block: 11803.6" not in text or 'hulled' in text:
+            problems.append(f'{name}: the Onshape file should have a wall input and the volume of block and nothing of hulled: {file_name}')
+        file_name, bas = download('SolidWorks', 'export.bas')
+        if not file_name.endswith('-solidworks.bas') or not bas.startswith(b'Attribute VB_Name = "Partscript"\r\n') or b'PsStart "block", 11803.6' not in bas or b'Part_hulled' in bas or b'\n' in bas.replace(b'\r\n', b''):
+            problems.append(f'{name}: the SolidWorks file should be CRLF text for block only, with its volume: {file_name} {bas[:60]!r}')
+        page.keyboard.press('Escape')
+        # The dialog keeps what it made for the same build, and a new build reads the parts again.
+        page.click('.app-actions > button.button-export')
+        page.wait_for_selector('dialog.export-dialog[open] section.export-file', timeout=10000)
+        page.keyboard.press('Escape')
+        print(f'{name}: ok')
+
+    def check_export_phone():
+        # On a phone the button is behind the menu, and the dialog fits the screen with targets a thumb can hit.
+        name = 'editable export (phone)'
+        phone = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True)
+        if args.software:
+            phone.add_init_script("const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : g.call(this, t, ...a); };")
+        tap = phone.new_page()
+        tap.on('console', lambda m: problems.append(f'console ({name}): {m.text[:300]}') if m.type == 'error' else None)
+        tap.on('pageerror', lambda e: problems.append(f'page error ({name}): {str(e)[:300]}'))
+        tap.goto(url)
+        tap.wait_for_selector('.output-message.success, .output-message.error', state='attached', timeout=120000)
+        tap.wait_for_timeout(500)
+        if tap.locator('.app-actions > button.button-export').is_visible():
+            problems.append(f'{name}: the header button should be hidden on a phone')
+        tap.locator('button[aria-label="Files and manual"]').tap()
+        tap.locator('.file-actions button[aria-label="Editable export"]').tap()
+        tap.wait_for_selector('dialog.export-dialog[open] .export-parts li', timeout=60000)
+        tap.wait_for_timeout(400)
+        found = tap.evaluate("""() => {
+          const dialog = document.querySelector('dialog.export-dialog'), box = dialog.getBoundingClientRect();
+          const small = [...dialog.querySelectorAll('button, select, input, label')].filter((el) => !(el.tagName === 'INPUT' && el.closest('label'))).filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.height < 43.5 || (r.width < 43.5 && el.tagName !== 'INPUT')); }).map((el) => el.outerHTML.slice(0, 80));
+          return { wide: dialog.scrollWidth > dialog.clientWidth + 1, inside: box.left >= 0 && box.right <= window.innerWidth + 1, small };
+        }""")
+        if found['wide'] or not found['inside'] or found['small']:
+            problems.append(f'{name}: the dialog should fit a phone and have 44 px targets: {found}')
+        tap.screenshot(path=str(shots / f"smoke-{'software-' if args.software else ''}export-phone.png"))
+        phone.close()
+        print(f'{name}: ok')
+
     def check_drawing_phone():
         # On a phone the dialog is one column that fits the screen, with the sheet first and targets a thumb can hit.
         name = 'drawing (phone)'
@@ -495,10 +582,10 @@ with sync_playwright() as p:
         manual.on('pageerror', lambda e: problems.append(f'page error (manual): {str(e)[:300]}'))
         manual.goto(url.replace('index.html', 'manual.html'))
         headings = manual.locator('main h2').all_inner_texts()
-        if len(headings) != 14 or not headings[0].startswith('1. Getting started') or not headings[-1].startswith('14. Cheat sheet'):
-            problems.append(f'{name}: the manual page should have fourteen numbered sections: {headings}')
-        if manual.locator('nav.toc a').count() != 14 or manual.locator('a[href="./"]').count() != 1:
-            problems.append(f'{name}: the manual page should have a contents list of fourteen links and a link back to the editor')
+        if len(headings) != 15 or not headings[0].startswith('1. Getting started') or not headings[-1].startswith('15. Cheat sheet'):
+            problems.append(f'{name}: the manual page should have fifteen numbered sections: {headings}')
+        if manual.locator('nav.toc a').count() != 15 or manual.locator('a[href="./"]').count() != 1:
+            problems.append(f'{name}: the manual page should have a contents list of fifteen links and a link back to the editor')
         if manual.locator('pre').count() < 40:
             problems.append(f'{name}: the manual page should show its code examples, found {manual.locator("pre").count()}')
         manual.screenshot(path=str(shots / f"smoke-{'software-' if args.software else ''}manual.png"))
@@ -980,6 +1067,8 @@ with sync_playwright() as p:
     check_round_notes()
     check_drawing()
     check_drawing_phone()
+    check_export()
+    check_export_phone()
     check_manual()
     check_bad_files()
     check_phone()
