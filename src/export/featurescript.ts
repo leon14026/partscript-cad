@@ -335,7 +335,7 @@ function psPrism(context is Context, id is Id, points is array, height is ValueW
         skLineSegment(sketch, "e" ~ i, { "start" : points[i], "end" : points[(i + 1) % size(points)] });
     }
     skSolve(sketch);
-    opExtrude(context, id + "ex", { "entities" : qSketchRegion(id + "sk"), "direction" : vector(0, 0, 1), "endBound" : BoundingType.BLIND, "depth" : height });
+    opExtrude(context, id + "ex", { "entities" : qSketchRegion(id + "sk"), "direction" : vector(0, 0, 1), "endBound" : BoundingType.BLIND, "endDepth" : height });
     opDeleteBodies(context, id + "dsk", { "entities" : qCreatedBy(id + "sk", EntityType.BODY) });
 }
 

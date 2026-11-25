@@ -239,6 +239,17 @@ test('a turned part is written with rotationAround, and a cut tool of a flat dif
   near(follow(plate.plan), 8 * (500 - 2.25 * Math.PI));
 });
 
+test('the prism helper names its depth the way opExtrude does', async () => {
+  // Onshape's opExtrude reads "endDepth". "depth" is the key of the Extrude feature, not of opExtrude: with it Onshape answers "Invalid input selections." (owner's test of 25 November 2026).
+  const plate = await planOf('linear_extrude(8) polygon([[0, 0], [30, 0], [30, 10], [10, 10], [10, 30], [0, 30]]);');
+  assert.ok('steps' in plate.plan);
+  const text = featureScript([{ names: plate.found.names, recipe: plate.found.recipe }], []).text;
+  const extrudes = text.split('\n').filter((line) => line.includes('opExtrude('));
+  assert.equal(extrudes.length, 1);
+  assert.match(extrudes[0], /"endBound" : BoundingType\.BLIND, "endDepth" : height/);
+  assert.doesNotMatch(extrudes[0], /"depth"/);
+});
+
 test('a half turn that OpenSCAD rounded to six digits is still a half turn about the right axis', () => {
   // rotate(a = 180, v = [1, 1, 0]) is R = 2 a aT - I with a = (1, 1, 0) / sqrt 2: [[0, 1, 0], [1, 0, 0], [0, 0, -1]]. Six digits of noise on it:
   const noisy = [3e-7, 1, -2e-7, 0, 1, -4e-7, 3e-7, 0, 2e-7, -3e-7, -1, 0];
