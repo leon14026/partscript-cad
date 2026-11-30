@@ -1137,7 +1137,7 @@ Every expected number is worked by hand.
 
 **Defaults chosen, which the owner may change:** third angle projection, ANSI A landscape, millimetres only, title block fields in the dialog and saved in the project, PDF first and DXF second in the order of work.
 
-**Out of scope:** tolerances and fits, GD&T (Phase 16 builds it, on branch `gdt`), thread callouts (Partscript has no thread), surface finish and weld symbols, chamfer, slot and pocket dimensions, several sheets for one part, exploded views, sheet-metal flat patterns and bend tables, DWG (DXF only), editing a sheet on the page (the owner edits the SVG or DXF in another program), and drawings of an imported assembly until Phase 10 has opened it as separate parts.
+**Out of scope:** tolerances and fits, GD&T (Phase 16 builds it), thread callouts (Partscript has no thread), surface finish and weld symbols, chamfer, slot and pocket dimensions, several sheets for one part, exploded views, sheet-metal flat patterns and bend tables, DWG (DXF only), editing a sheet on the page (the owner edits the SVG or DXF in another program), and drawings of an imported assembly until Phase 10 has opened it as separate parts.
 
 ---
 
@@ -1292,7 +1292,7 @@ Node tests as for Phase 14 (hand-worked volumes from the recipe, the metre conve
 
 ---
 
-## Phase 16. Geometric tolerances (GD&T) on drawings (proposed 29 November 2026; built on branch `gdt`, the drawing side and the Drawing dialog panel; not on `main`, and the owner has not tried the panel yet)
+## Phase 16. Geometric tolerances (GD&T) on drawings (proposed 29 November 2026; built and merged into `main` on 29 November 2026, the drawing side and the Drawing dialog panel; the owner has not tried the panel yet)
 
 Phase 12 left GD&T out of scope and kept to one rule: nothing about tolerances is invented. That rule stays. A tolerance is the designer's intent and cannot be read from the solid, so every frame comes from outside, as data the owner writes, and the sheet only draws it and checks that it can mean something.
 
@@ -1303,7 +1303,7 @@ Phase 12 left GD&T out of scope and kept to one rule: nothing about tolerances i
 - The two systems differ in principle: ASME's envelope rule (size also controls form) against ISO 8015's independency principle (each tolerance stands alone unless the drawing says otherwise). The frames and symbols look almost the same, but the same frame can then mean a different thing.
 - So the sheet carries the standard's name in its general note, and a frame the chosen standard does not have (concentricity or symmetry under ASME) is refused with the reason, not drawn.
 
-### What is built (branch `gdt`)
+### What is built (merged into `main` on 29 November 2026)
 
 - `src/drawing/gdt.ts`: the 14 characteristic symbols drawn as lines, arcs and circles (the standard PDF font has none), feature control frames (symbol, zone with Ø, tolerance, M or L, up to three datums), datum feature symbols (a triangle on the face, a line and a square), checks that say why a frame cannot be drawn, and placement that keeps clear of what is already on the sheet.
 - Settings are `DrawingOptions.gdt` (`GdtOptions` in `types.ts`): the standard, and for each part its datum marks and frames. A frame is tied to the holes of one diameter (`target: { hole: 6 }`) or to a side of a view (`target: { view: 'front', side: 'top' }`). `readGdt` in `options.ts` reads it from the zip, the older JSON and the draft; whatever is not shaped like a mark is dropped.
@@ -1338,8 +1338,9 @@ Phase 12 left GD&T out of scope and kept to one rule: nothing about tolerances i
 
 - [ ] He has looked at the three example sheets and chosen a style (A, B or C, or a mix).
 - [x] He has chosen how to enter a tolerance (decision 2): the dialog, 29 November 2026.
-- [ ] He has tried the panel on the site from branch `gdt` (it is not on `main`, so he needs a build of `gdt`), on his computer and on his iPhone.
+- [ ] He has tried the panel on the live site, on his computer and on his iPhone.
 - [ ] He has drawn his own part with frames and the sheet is right for his shop.
+- [x] (mine, 29 November 2026) Before the merge: `gdt` was `origin/main` (`b4f1f26`) plus `7697066` (the Phase 14 and 15 plan, docs only, never pushed to `main`) and the three Phase 16 commits, so `main` moved by fast-forward with no conflicts. Six models (a part with a counterbore, a plate with holes, a shaft, sixteen crowded holes, a two-part assembly and a hulled part) drawn on ANSI A, on A3 in first angle and with hidden lines on, once with `main`'s `src/` and once with `gdt`'s: the SVG, DXF and PDF hashes of all 18 runs were identical, so a sheet with no tolerances did not change. A trial merge of `phase-14` into `gdt` conflicts in `CLAUDE.md`, `scripts/smoke.py`, `src/App.tsx` and `test/manual.test.ts`.
 - [x] (mine, 29 November 2026) `npm run check`, `npm test` (269 pass), `npm run build`, `python3 scripts/smoke.py` and `python3 scripts/smoke.py --software` pass, with the panel's checks on desktop (add datums and a frame, the tolerance gate, Shown and Hidden, the standard, a reload, remove all) and on the phone (every control 44 px).
 
 ## Backlog
