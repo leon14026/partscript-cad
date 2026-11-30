@@ -164,4 +164,6 @@ BOSL2 is bundled. Write `include <BOSL2/std.scad>` and, for example, `include <B
 
 ## License
 
-The Partscript application source is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE) and [third-party notices and corresponding source](public/licenses/NOTICES.txt). The OpenSCAD and OpenCascade engines are distributed as separate WebAssembly modules.
+Copyright (C) 2026 the Partscript CAD authors.
+
+The Partscript application source is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE) and [third-party notices and corresponding source](public/licenses/NOTICES.txt). The OpenSCAD and OpenCascade engines are distributed as separate WebAssembly modules: OpenSCAD under GPL (its compiled-in components are listed in [openscad-wasm-licenses.md](public/licenses/openscad-wasm-licenses.md)), and Open CASCADE Technology under LGPL-2.1 with the Open CASCADE exception. Partscript CAD makes use of facilities provided by the Open CASCADE Technology software. The live site serves these notices at `licenses/NOTICES.txt` and the full source at `source/partscript-cad-source.zip`.

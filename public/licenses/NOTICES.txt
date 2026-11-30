@@ -1,6 +1,15 @@
 Partscript CAD application source
-GNU GPL, version 3 or later. See GPL-3.0.txt and the source archive.
+Copyright (C) 2026 the Partscript CAD authors (https://github.com/leon14026/partscript-cad).
+GNU GPL, version 3 or later. See GPL-3.0.txt and the source archive
+(source/partscript-cad-source.zip, the "Download source" button on the page).
 https://www.gnu.org/licenses/gpl-3.0.html
+This program comes with ABSOLUTELY NO WARRANTY. It is free software, and you
+may redistribute it under the terms of the GPL, version 3 or later.
+
+Partscript CAD makes use of facilities provided by the Open CASCADE Technology
+software (see "occt-wasm / Open CASCADE Technology" below).
+
+All files named below are in this folder (licenses/).
 
 OpenSCAD WebAssembly
 OpenSCAD contributors. GNU GPL version 2 or later, with separately licensed
@@ -8,15 +17,26 @@ components in the upstream WebAssembly build.
 Snapshot 2025.03.25.wasm24456, OpenSCAD commit ce5039f8a.
 Source and WebAssembly build scripts: https://github.com/openscad/openscad/tree/ce5039f8a
 Build environment: https://github.com/openscad/openscad-wasm
-Published license notices: https://github.com/openscad/openscad-playground/blob/main/LICENSE.md
+The components compiled into openscad.wasm (among them CGAL, GNU MP, GNU MPFR,
+Manifold, Boost, Eigen, glib2, fontconfig, freetype2, harfbuzz, libzip and
+double-conversion) and their license texts (GPL-2, GPL-3, LGPL-2.1, LGPL-3,
+Apache-2.0, MIT, FTL and others) are listed in openscad-wasm-licenses.md, the
+upstream list copied unmodified from openscad-playground commit d4552de:
+https://github.com/openscad/openscad-playground/blob/d4552def6a9b047b016b321f31cdcdcb7e6cfd5b/LICENSE.md
+That list also covers parts of the upstream web demo that Partscript does not
+ship (its editor, viewer and the other .scad libraries).
+The combined WebAssembly module is distributed under GPL version 3, the terms
+the upstream build is deployed under.
 Original unmodified browser archive:
 https://files.openscad.org/playground/OpenSCAD-2025.03.25.wasm24456-WebAssembly-web.zip
 SHA-256: 0968af31b9c9b3bba68d9031de1695ccae51c32231a1aab4ef27b18c86379f3b
 
 occt-wasm 5.17.2 / Open CASCADE Technology
-The occt-wasm wrapper is available under MIT or Apache-2.0. The compiled
-Open CASCADE Technology module is distributed under LGPL-2.1 with the
-Open CASCADE exception. The source and build scripts are available at:
+The occt-wasm wrapper is available under MIT or Apache-2.0; Partscript takes it
+under MIT (occt-wasm-MIT.txt, Copyright (c) 2026 Andy Mai). The compiled
+Open CASCADE Technology module (occt-wasm.wasm) is distributed under LGPL-2.1
+(OCCT-LGPL-2.1.txt) with the Open CASCADE exception version 1.0
+(OCCT-LGPL-exception.txt). The source and build scripts are available at:
 https://github.com/andymai/occt-wasm/tree/1c8cb49956fd3bf9717a7688deb79a3fc37e01e8
 Use a recursive checkout for the pinned OCCT source submodule.
 https://dev.opencascade.org/resources/licensing
@@ -58,5 +78,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Frontend packages
-See npm-licenses.txt for license notices distributed with the app. Exact
+See npm-licenses.txt for license notices distributed with the app (React,
+three.js, CodeMirror, Lezer, lucide-react, fflate, comlink, and the Geist and
+IBM Plex Mono fonts under the SIL Open Font License 1.1). Exact
 dependency versions and integrity hashes are recorded in package-lock.json.
