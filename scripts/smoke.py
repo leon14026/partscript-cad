@@ -450,6 +450,78 @@ with sync_playwright() as p:
         page.keyboard.press('Escape')
         print(f'{name}: ok')
 
+    def check_drawing_gdt():
+        # Geometric tolerances in the Drawing dialog: datums and a frame are added with the buttons, a frame stays off the sheet until it has
+        # a tolerance, the Shown button hides and brings back everything, the standard changes the note, and a reload keeps it all.
+        name = 'drawing tolerances'
+
+        def sheet():
+            page.wait_for_selector('dialog.drawing-dialog[open] img.sheet-image', timeout=60000)
+            page.wait_for_timeout(500)
+            return page.evaluate("() => fetch(document.querySelector('img.sheet-image').src).then((r) => r.text())")
+
+        page.click('.cm-content')
+        page.keyboard.press('Control+A')
+        page.keyboard.type('part("plate") { difference() { cube([80, 50, 6]); for (x = [10, 70], y = [10, 40]) translate([x, y, -1]) cylinder(d = 6, h = 8); translate([40, 25, -1]) cylinder(d = 20, h = 8); } }', delay=3)
+        page.keyboard.press('Control+Enter')
+        wait_built()
+        page.click('.app-actions > button.button-drawing')
+        svg = sheet()
+        panel = 'dialog.drawing-dialog .drawing-gdt'
+        if page.locator(panel).count() != 1 or page.locator(f'{panel} button.gdt-toggle').get_attribute('aria-pressed') != 'true':
+            problems.append(f'{name}: a part sheet should have the tolerances panel with its Shown button pressed')
+            page.keyboard.press('Escape')
+            return
+        if 'TOLERANCES NOT SPECIFIED' not in svg or 'GEOMETRIC' in svg:
+            problems.append(f'{name}: with no marks the sheet should have the plain note')
+        for _ in range(3):
+            page.click(f'{panel} .gdt-add:has-text("Datum")')
+        letters = page.locator(f'{panel} .gdt-letter select').evaluate_all('(items) => items.map((item) => item.value)')
+        if letters != ['A', 'B', 'C']:
+            problems.append(f'{name}: three datums should be A, B and C: {letters}')
+        # A frame with no tolerance is not drawn, and the sheet says why.
+        page.click(f'{panel} .gdt-add:has-text("Frame")')
+        sheet()
+        notes = page.locator('dialog.drawing-dialog .drawing-notes').inner_text() if page.locator('dialog.drawing-dialog .drawing-notes').count() else ''
+        if 'must be more than zero' not in notes:
+            problems.append(f'{name}: a frame with no tolerance should be listed as not drawn: {notes!r}')
+        page.fill(f'{panel} .gdt-frame input[placeholder="mm"]', '0.25')
+        page.select_option(f'{panel} .gdt-frame label:has-text("Modifier") select', 'M')
+        svg = sheet()
+        for wanted in ['Ø0.25', 'ASME Y14.5-2018', '>M<']:
+            if wanted not in svg:
+                problems.append(f'{name}: the sheet should have {wanted!r} after the frame got 0.25 and M')
+        page.screenshot(path=str(shots / f"smoke-{'software-' if args.software else ''}drawing-gdt.png"))
+        # Hide, and show again.
+        page.click(f'{panel} button.gdt-toggle')
+        svg = sheet()
+        if page.locator(f'{panel} button.gdt-toggle').get_attribute('aria-pressed') != 'false' or 'Ø0.25' in svg or 'TOLERANCES NOT SPECIFIED' not in svg:
+            problems.append(f'{name}: Hidden should give the plain sheet')
+        page.click(f'{panel} button.gdt-toggle')
+        if 'Ø0.25' not in sheet():
+            problems.append(f'{name}: Shown should bring the frame back')
+        page.select_option(f'{panel} label:has-text("Standard") select', 'iso')
+        if 'ISO 1101' not in sheet():
+            problems.append(f'{name}: choosing ISO 1101 should change the note')
+        # Everything is in the draft.
+        page.wait_for_selector('.autosave-status:has-text("Draft saved")', timeout=10000)
+        page.keyboard.press('Escape')
+        page.reload()
+        wait_built()
+        page.click('.app-actions > button.button-drawing')
+        svg = sheet()
+        kept = page.locator(f'{panel} .gdt-letter select').evaluate_all('(items) => items.map((item) => item.value)')
+        if kept != ['A', 'B', 'C'] or 'Ø0.25' not in svg or 'ISO 1101' not in svg:
+            problems.append(f'{name}: after a reload the datums, the frame and the standard should be kept: {kept}')
+        # Taking every mark away gives the plain note back.
+        while page.locator(f'{panel} .gdt-remove').count():
+            page.locator(f'{panel} .gdt-remove').first.click()
+        svg = sheet()
+        if 'GEOMETRIC' in svg or 'TOLERANCES NOT SPECIFIED' not in svg:
+            problems.append(f'{name}: with every mark removed the sheet should have the plain note again')
+        page.keyboard.press('Escape')
+        print(f'{name}: ok')
+
     def check_drawing_phone():
         # On a phone the dialog is one column that fits the screen, with the sheet first and targets a thumb can hit.
         name = 'drawing (phone)'
@@ -474,6 +546,16 @@ with sync_playwright() as p:
         }""")
         if found['wide'] or not found['inside'] or not found['sheetFirst'] or found['small']:
             problems.append(f'{name}: the dialog should fit a phone, show the sheet first and have 44 px targets: {found}')
+        # The tolerance controls too: on a part sheet, with a datum and a frame added, every target is still 44 px.
+        if tap.locator('.drawing-part select').count():
+            tap.locator('.drawing-part select').select_option(index=1)
+        tap.locator('.gdt-add:has-text("Datum")').tap()
+        tap.locator('.gdt-add:has-text("Frame")').tap()
+        tap.wait_for_timeout(400)
+        small = tap.evaluate("""() => [...document.querySelectorAll('dialog.drawing-dialog .drawing-gdt button, dialog.drawing-dialog .drawing-gdt select, dialog.drawing-dialog .drawing-gdt input')]
+          .filter((el) => { const r = el.getBoundingClientRect(); return r.width && (r.height < 43.5 || r.width < 43.5) && el.type !== 'checkbox'; }).map((el) => el.outerHTML.slice(0, 80))""")
+        if tap.locator('.drawing-gdt .gdt-frame').count() != 1 or small:
+            problems.append(f'{name}: the tolerance controls should be there and have 44 px targets: {small}')
         tap.screenshot(path=str(shots / f"smoke-{'software-' if args.software else ''}drawing-phone.png"))
         phone.close()
         print(f'{name}: ok')
@@ -979,6 +1061,7 @@ with sync_playwright() as p:
     check_new_project()
     check_round_notes()
     check_drawing()
+    check_drawing_gdt()
     check_drawing_phone()
     check_manual()
     check_bad_files()

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { OcctKernel } from 'occt-wasm';
 import { Paper } from '../src/drawing/dimensions.ts';
-import { boundsOf, datumProblem, drawFrame, frameProblem, frameWidth, frameHeight, toleranceText } from '../src/drawing/gdt.ts';
+import { boundsOf, capabilities, characteristicsOf, datumProblem, drawFrame, fitFrame, frameProblem, frameWidth, frameHeight, nextDatumLetter, toleranceText } from '../src/drawing/gdt.ts';
 import { readDrawingOptions, readGdt } from '../src/drawing/options.ts';
 import { buildSheet, defaultOptions } from '../src/drawing/sheet.ts';
 import { sheetToDxf } from '../src/drawing/dxf.ts';
@@ -189,6 +189,9 @@ test('without tolerances for this part the sheet is the one it always was', asyn
   assert.deepEqual(other.entities, plain.entities);
   assert.deepEqual(other.notes, plain.notes);
   assert.ok(texts(plain).includes('DIMENSIONS IN MM. TOLERANCES NOT SPECIFIED.'));
+  // An entry with no datums and no frames, such as one whose marks were all removed, says nothing about geometric tolerances either.
+  const emptied = buildSheet(part, onA3({ standard: 'asme', parts: { plate: { datums: [], frames: [] } } }));
+  assert.deepEqual(emptied.entities, plain.entities);
 });
 
 test('the marks of the plate touch no text, arrow or box that was there, and none of them stray off the sheet', async () => {
@@ -274,4 +277,74 @@ test('the same sheet reaches SVG, PDF and DXF', async () => {
   assert.ok(dxf.includes('%%c0.25'));
   const pdf = sheetsToPdf([sheet], 'plate');
   assert.ok(pdf.length > 1000);
+});
+
+test('ASME Y14.5-2018 has twelve characteristics and ISO 1101 has fourteen, because concentricity and symmetry went from one', () => {
+  const asme = characteristicsOf('asme');
+  assert.equal(asme.length, 12);
+  assert.ok(!asme.includes('concentricity') && !asme.includes('symmetry'));
+  assert.equal(characteristicsOf('iso').length, 14);
+  // In the order of the standard's table: form, profile, orientation, location, runout.
+  assert.deepEqual(asme.slice(0, 4), ['straightness', 'flatness', 'circularity', 'cylindricity']);
+  assert.deepEqual(asme.slice(-2), ['runout', 'total-runout']);
+});
+
+test('what a characteristic can carry decides what the dialog offers for it', () => {
+  assert.deepEqual(capabilities('flatness'), { datums: 'none', hole: false, face: true, diameter: false, modifier: false });
+  assert.deepEqual(capabilities('position'), { datums: 'required', hole: true, face: false, diameter: true, modifier: true });
+  assert.deepEqual(capabilities('profile-surface'), { datums: 'optional', hole: true, face: true, diameter: false, modifier: false });
+  assert.deepEqual(capabilities('total-runout'), { datums: 'required', hole: true, face: true, diameter: false, modifier: false });
+  assert.deepEqual(capabilities('perpendicularity'), { datums: 'required', hole: true, face: true, diameter: true, modifier: true });
+});
+
+test('changing what a frame is about takes off what no longer applies and keeps the tolerance', () => {
+  const position: GdtFrame = { characteristic: 'position', tolerance: 0.25, diameter: true, modifier: 'M', datums: abc, target: { hole: 6 } };
+  // Position becomes flatness: it moves to a face, and the datums, the Ø zone and the modifier go.
+  assert.deepEqual(fitFrame({ ...position, characteristic: 'flatness' }, 6), { characteristic: 'flatness', tolerance: 0.25, target: { view: 'front', side: 'top' } });
+  // Flatness becomes position: it moves to the hole size given, and has no datums until some are chosen.
+  const flat: GdtFrame = { characteristic: 'flatness', tolerance: 0.05, target: { view: 'top', side: 'left' } };
+  assert.deepEqual(fitFrame({ ...flat, characteristic: 'position' }, 6), { characteristic: 'position', tolerance: 0.05, target: { hole: 6 } });
+  // A perpendicularity on a face has no round zone, but on a hole it keeps one.
+  const perpendicular: GdtFrame = { characteristic: 'perpendicularity', tolerance: 0.1, diameter: true, datums: [{ letter: 'A' }], target: { hole: 6 } };
+  assert.equal(fitFrame(perpendicular, 6).diameter, true);
+  assert.equal(fitFrame({ ...perpendicular, target: { view: 'front', side: 'top' } }, 6).diameter, undefined);
+  // Four datums are cut to three.
+  const many = fitFrame({ ...position, datums: [{ letter: 'A' }, { letter: 'B' }, { letter: 'C' }, { letter: 'D' }] }, 6);
+  assert.deepEqual(many.datums!.map((datum) => datum.letter), ['A', 'B', 'C']);
+});
+
+test('the next datum letter is the first free one, and ASME skips I, O and Q', () => {
+  assert.equal(nextDatumLetter([], 'asme'), 'A');
+  assert.equal(nextDatumLetter(['A', 'B'], 'asme'), 'C');
+  assert.equal(nextDatumLetter(['A', 'C'], 'asme'), 'B');
+  const upToH = [...'ABCDEFGH'];
+  assert.equal(nextDatumLetter(upToH, 'asme'), 'J');
+  assert.equal(nextDatumLetter(upToH, 'iso'), 'I');
+  // 26 letters less I, O and Q are 23, and the 24th datum is AA.
+  const all = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((letter) => !/[IOQ]/.test(letter));
+  assert.equal(all.length, 23);
+  assert.equal(nextDatumLetter(all, 'asme'), 'AA');
+});
+
+test('hiding the tolerances gives the sheet it had without them, and showing them again gives the sheet back', async () => {
+  const part = await plateDrawing();
+  const plain = buildSheet(part, onA3());
+  const hidden = buildSheet(part, onA3({ ...plateGdt, show: false }));
+  assert.deepEqual(hidden.entities, plain.entities);
+  assert.deepEqual(hidden.notes, plain.notes);
+  assert.ok(texts(hidden).includes('DIMENSIONS IN MM. TOLERANCES NOT SPECIFIED.'));
+  const shown = buildSheet(part, onA3(plateGdt));
+  assert.deepEqual(buildSheet(part, onA3({ ...plateGdt, show: true })).entities, shown.entities);
+  assert.notDeepEqual(shown.entities, plain.entities);
+  // The flag is saved only when it hides.
+  assert.equal(readGdt({ ...plateGdt, show: false })!.show, false);
+  assert.equal('show' in readGdt({ ...plateGdt, show: true })!, false);
+  const settings = { ...defaultOptions(), gdt: { ...plateGdt, show: false } };
+  assert.deepEqual(readProjectZip(serializeProjectZip({ files: [{ name: 'a.scad', source: 'cube(1);' }], active: 'a.scad', entry: null, drawing: settings })).drawing, settings);
+});
+
+test('a part named __proto__ in saved tolerances does not become the prototype of the parts', () => {
+  const read = readGdt(JSON.parse('{"standard":"asme","parts":{"__proto__":{"datums":[],"frames":[]},"p":{"datums":[],"frames":[]}}}'))!;
+  assert.deepEqual(Object.keys(read.parts), ['p']);
+  assert.equal(Object.getPrototypeOf(read.parts), Object.prototype);
 });

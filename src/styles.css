@@ -461,7 +461,7 @@ h1, h2, p { margin: 0; }
 
 /* The Drawing dialog: the settings, then the sheet as it will print, then what was left off it. */
 .drawing-dialog { width: min(980px, calc(100vw - 32px)); max-width: none; }
-.drawing-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
+.drawing-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
 .drawing-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-bottom: 14px; }
 .drawing-form label, .drawing-part { display: grid; gap: 4px; min-width: 0; color: #4f5d62; font-size: 11.5px; font-weight: 600; }
 .drawing-form .drawing-wide { grid-column: span 2; }
@@ -477,6 +477,25 @@ h1, h2, p { margin: 0; }
 .button-outline { border: 1px solid #cfcabd; }
 .drawing-all { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
 .dialog-actions { margin-top: 14px; }
+/* Datums and tolerance frames: one card for each frame, so the controls fit the narrow column. */
+.drawing-gdt { display: grid; gap: 8px; margin: 14px 0; padding-top: 12px; border-top: 1px solid #d8d4c8; }
+.drawing-gdt label { display: grid; gap: 4px; min-width: 0; color: #4f5d62; font-size: 11.5px; font-weight: 600; }
+.drawing-gdt select, .drawing-gdt input:not([type="checkbox"]) { width: 100%; min-width: 0; box-sizing: border-box; height: 32px; border: 1px solid #cfcabd; border-radius: 6px; padding: 0 8px; color: var(--ink); background: #fff; font: 13px var(--sans, inherit); }
+.drawing-gdt h3 { margin: 0; font-size: 12.5px; }
+.drawing-gdt h4 { margin: 6px 0 0; color: #4f5d62; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.gdt-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gdt-toggle { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 10px; font-size: 12px; }
+.gdt-toggle[aria-pressed="false"] { color: #7a766a; background: #f1eee4; }
+.gdt-datum { display: grid; grid-template-columns: 64px minmax(0, 1fr) 32px; gap: 8px; align-items: end; }
+.gdt-frame { display: grid; gap: 8px; padding: 10px; border: 1px solid #d8d4c8; border-radius: 8px; background: #faf8f1; }
+.gdt-frame-top { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 8px; align-items: end; }
+.gdt-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.gdt-pair label:only-child { grid-column: span 2; }
+.gdt-datums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.drawing-gdt .gdt-check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; }
+.gdt-remove { width: 32px; height: 32px; }
+.gdt-add { justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; font-size: 12.5px; }
+.gdt-hint { margin: 0; color: #66726f; font-size: 12px; }
 @media (max-width: 710px) {
   .drawing-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
   .drawing-layout { grid-template-columns: 1fr; }
@@ -484,6 +503,12 @@ h1, h2, p { margin: 0; }
   .drawing-form { grid-template-columns: 1fr; }
   .drawing-form .drawing-wide, .drawing-form label:nth-child(-n+3) { grid-column: auto; }
   .drawing-form input, .drawing-form select, .drawing-part select { height: 44px; font-size: 16px; }
+  .drawing-gdt select, .drawing-gdt input:not([type="checkbox"]) { height: 44px; font-size: 16px; }
+  .gdt-toggle, .gdt-add { min-height: 44px; }
+  .gdt-datum { grid-template-columns: 76px minmax(0, 1fr) 44px; }
+  .gdt-frame-top { grid-template-columns: minmax(0, 1fr) 44px; }
+  .gdt-remove { width: 44px; height: 44px; }
+  .gdt-datums { grid-template-columns: 1fr; }
   .drawing-part { max-width: none; }
   .app-actions > .button-drawing { display: none; }
   .file-actions .drawing-menu-item { display: flex; }

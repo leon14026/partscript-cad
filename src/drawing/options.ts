@@ -42,7 +42,8 @@ export function readGdt(value: unknown): GdtOptions | undefined {
   if (!isRecord(value) || !isRecord(value.parts)) return undefined;
   const parts: Record<string, PartGdt> = {};
   for (const [name, entry] of Object.entries(value.parts)) {
-    if (!isRecord(entry)) continue;
+    // A part named __proto__ would set the object's prototype instead of a key.
+    if (!isRecord(entry) || name === '__proto__') continue;
     const datums = (Array.isArray(entry.datums) ? entry.datums : []).flatMap((item) => {
       if (!isRecord(item) || typeof item.letter !== 'string') return [];
       const view = flatViews.find((candidate) => candidate === item.view);
@@ -52,7 +53,7 @@ export function readGdt(value: unknown): GdtOptions | undefined {
     const frames = (Array.isArray(entry.frames) ? entry.frames : []).flatMap((item) => readFrame(item) ?? []);
     parts[name.slice(0, 64)] = { datums, frames };
   }
-  return { standard: value.standard === 'iso' ? 'iso' : 'asme', parts };
+  return { standard: value.standard === 'iso' ? 'iso' : 'asme', parts, ...(value.show === false ? { show: false } : {}) };
 }
 
 /**

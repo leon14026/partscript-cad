@@ -171,6 +171,8 @@ export interface PartGdt {
 export interface GdtOptions {
   standard: GdtStandard;
   parts: Record<string, PartGdt>;
+  /** False hides every datum and frame on the sheets while keeping them. Missing means shown. */
+  show?: boolean;
 }
 
 export interface DrawingOptions {

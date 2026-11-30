@@ -1137,7 +1137,7 @@ Every expected number is worked by hand.
 
 **Defaults chosen, which the owner may change:** third angle projection, ANSI A landscape, millimetres only, title block fields in the dialog and saved in the project, PDF first and DXF second in the order of work.
 
-**Out of scope:** tolerances and fits, GD&T (Phase 16 proposes it), thread callouts (Partscript has no thread), surface finish and weld symbols, chamfer, slot and pocket dimensions, several sheets for one part, exploded views, sheet-metal flat patterns and bend tables, DWG (DXF only), editing a sheet on the page (the owner edits the SVG or DXF in another program), and drawings of an imported assembly until Phase 10 has opened it as separate parts.
+**Out of scope:** tolerances and fits, GD&T (Phase 16 builds it, on branch `gdt`), thread callouts (Partscript has no thread), surface finish and weld symbols, chamfer, slot and pocket dimensions, several sheets for one part, exploded views, sheet-metal flat patterns and bend tables, DWG (DXF only), editing a sheet on the page (the owner edits the SVG or DXF in another program), and drawings of an imported assembly until Phase 10 has opened it as separate parts.
 
 ---
 
@@ -1292,7 +1292,7 @@ Node tests as for Phase 14 (hand-worked volumes from the recipe, the metre conve
 
 ---
 
-## Phase 16. Geometric tolerances (GD&T) on drawings (proposed 29 November 2026; the drawing side is built on branch `gdt`; nothing on the page reaches it yet)
+## Phase 16. Geometric tolerances (GD&T) on drawings (proposed 29 November 2026; built on branch `gdt`, the drawing side and the Drawing dialog panel; not on `main`, and the owner has not tried the panel yet)
 
 Phase 12 left GD&T out of scope and kept to one rule: nothing about tolerances is invented. That rule stays. A tolerance is the designer's intent and cannot be read from the solid, so every frame comes from outside, as data the owner writes, and the sheet only draws it and checks that it can mean something.
 
@@ -1309,11 +1309,13 @@ Phase 12 left GD&T out of scope and kept to one rule: nothing about tolerances i
 - Settings are `DrawingOptions.gdt` (`GdtOptions` in `types.ts`): the standard, and for each part its datum marks and frames. A frame is tied to the holes of one diameter (`target: { hole: 6 }`) or to a side of a view (`target: { view: 'front', side: 'top' }`). `readGdt` in `options.ts` reads it from the zip, the older JSON and the draft; whatever is not shaped like a mark is dropped.
 - Frames of a hole sit under its callout, a hole located by position has its ordinates boxed as basic dimensions, a datum or face frame goes to the first free place on its side, and the general note names the standard. A mark that cannot be placed, or a frame that means nothing, is named in `notes` with the reason.
 - `scripts/gdt-examples.ts` writes `docs/gdt-examples/`: one plate in three styles (A full ASME on ANSI B, B ISO first angle on A3, C lean), as SVG and one PDF.
-- Tests: `test/gdt.test.ts`, 13 tests. Frame widths are worked out by hand from the Helvetica widths (flatness 0.05 is 14.838 mm; position Ø0.25 M A B C is 40.372 mm), the 17 closed shapes on the plate sheet are counted by hand, and the ANSI A case is 146 mm of padding against 145.9 mm of area, so it goes to 1:2.
+- **The Drawing dialog panel (29 November 2026, after the owner's answers below).** `src/components/GdtPanel.tsx`, shown under **Sheet shown** for a part sheet (an assembly sheet says to choose a part). A **Shown / Hidden** button (`aria-pressed`) hides every datum and frame on all sheets and keeps them (`GdtOptions.show`, saved only when `false`; adding, changing or removing a mark turns them on again); a **Standard** select; a table of datums (letter, view and side, remove) with **+ Datum**; and one card for each frame (characteristic, what it is on, tolerance, Ø and M or L where the characteristic allows, primary to tertiary datum) with **+ Frame**. The helpers are in `gdt.ts`: `capabilities` (what a characteristic can carry), `characteristicsOf(standard)`, `fitFrame` (changing the characteristic or the target drops what no longer applies and keeps the tolerance) and `nextDatumLetter` (A, B, C, skipping I, O and Q under ASME, then AA). A new frame has tolerance 0, is not drawn, and is listed under **Not on this sheet** until a number is typed: nothing is made up. A part entry with no datums and no frames gives the plain sheet and the plain note. Manual section 9 and the Help text say this, and `test/manual.test.ts` checks the counts, the note and the example. A part named `__proto__` in saved settings is skipped by `readGdt`.
+- Tests: `test/gdt.test.ts`, 19 tests (13 for the drawing side, 6 for the helpers, the flag and the `__proto__` skip), and one in `test/manual.test.ts`; 269 in all. Frame widths are worked out by hand from the Helvetica widths (flatness 0.05 is 14.838 mm; position Ø0.25 M A B C is 40.372 mm), the 17 closed shapes on the plate sheet are counted by hand, and the ANSI A case is 146 mm of padding against 145.9 mm of area, so it goes to 1:2.
 
 ### What is not built
 
-- Any way to enter it: no OpenSCAD syntax, no Drawing dialog table, no entry on the page. Tolerances can only come in through a saved project or code.
+- Entry in the OpenSCAD file (`datum()` and `tolerance()` beside `part()`): the owner chose the dialog on 29 November 2026, so there is no syntax and a tolerance is not in the source or in version control, only in the saved project.
+- A way to see what the dialog saved other than the sheet: the settings are in the zip and the draft, and nothing else.
 - Datums on an axis (a hole or a shaft as datum A), which is where most real datums are; this needs the triangle on the dimension of the feature of size.
 - Plus-and-minus tolerances and fits, composite frames, projected zones, profile all around, datum targets, and marks on a section view or the isometric.
 - A filled datum triangle for ISO (the writers have no fill; the triangle is open in both).
@@ -1326,15 +1328,17 @@ Phase 12 left GD&T out of scope and kept to one rule: nothing about tolerances i
 
 ### Decisions the owner has to make (rule 10)
 
-1. **The standard to default to.** ASME Y14.5-2018 with third angle, or ISO 1101 with first angle. The sheet can do either, set per project.
-2. **How a tolerance is entered.** In the OpenSCAD file beside `part()` (for example `datum("A", view = "front", side = "bottom")` and `tolerance("position", 0.25, hole = 6, modifier = "M", datums = "A B C")`), in a table in the Drawing dialog, or both. The first keeps it with the model and in version control; the second is quicker to try.
-3. **How much to show.** The three examples are three answers: everything, ISO, or only the holes. Nothing is drawn unless it is written, in all three.
+1. **The standard to default to.** *Asked 29 November 2026 as "which one is canadian common"; answered by search, and the owner has not named a choice.* ASME Y14.5 is described as the most commonly used GD&T standard in Canada (a University of Waterloo wiki page), third angle projection is the North American practice (a course slide deck), and CSA B78.2 exists but two store pages disagree about whether it is current or withdrawn. All three are secondary sources and practice varies by industry, so this is the default and not a finding: ASME Y14.5-2018 with third angle stays the default of the app, and ISO 1101 is one select away. It changes only if he says his shop or customer uses ISO.
+2. **How a tolerance is entered.** *Answered 29 November 2026: "use in-drawing dialogue".* A panel in the Drawing dialog, no OpenSCAD syntax.
+3. **How much to show.** *Answered 29 November 2026: "toggle-button".* One button in the dialog shows or hides all the geometric tolerances on the sheets and keeps them. Which of the three example styles he prefers (everything, ISO, only the holes) is still open, because the dialog lets him draw any of them.
 
 ### Acceptance (all the owner's to answer)
 
 - [ ] He has looked at the three example sheets and chosen a style (A, B or C, or a mix).
-- [ ] He has chosen how to enter a tolerance (decision 2).
+- [x] He has chosen how to enter a tolerance (decision 2): the dialog, 29 November 2026.
+- [ ] He has tried the panel on the site from branch `gdt` (it is not on `main`, so he needs a build of `gdt`), on his computer and on his iPhone.
 - [ ] He has drawn his own part with frames and the sheet is right for his shop.
+- [x] (mine, 29 November 2026) `npm run check`, `npm test` (269 pass), `npm run build`, `python3 scripts/smoke.py` and `python3 scripts/smoke.py --software` pass, with the panel's checks on desktop (add datums and a frame, the tolerance gate, Shown and Hidden, the standard, a reload, remove all) and on the phone (every control 44 px).
 
 ## Backlog
 

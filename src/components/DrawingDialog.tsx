@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useMemo, useState } from 'react';
 import { exportDrawings, type DrawingFile, type DrawingFormat } from '../drawing/export.ts';
 import { sheetSizes } from '../drawing/layout.ts';
 import { titleFieldLimit } from '../drawing/options.ts';
+import { GdtPanel } from './GdtPanel.tsx';
 import { buildSheets, type SheetContext } from '../drawing/sheet.ts';
 import { sheetToSvg } from '../drawing/svg.ts';
 import type { DrawingOptions, DrawingResult, SheetSize } from '../drawing/types.ts';
@@ -38,7 +39,8 @@ export const DrawingDialog = forwardRef<HTMLDialogElement, Props>(function Drawi
   const [chosen, setChosen] = useState(0);
   const [all, setAll] = useState(true);
   const sheets = useMemo(() => (state.status === 'ready' ? buildSheets(state.result, options, context) : []), [state, options, context]);
-  const sheet = sheets[Math.min(chosen, sheets.length - 1)];
+  const shownIndex = Math.min(chosen, sheets.length - 1);
+  const sheet = sheets[shownIndex];
   const svg = useMemo(() => (sheet ? sheetToSvg(sheet) : ''), [sheet]);
   const parts = state.status === 'ready' ? state.result.parts : [];
   /** The assembly sheet, when there is one, comes before the sheets of the parts. */
@@ -105,6 +107,8 @@ export const DrawingDialog = forwardRef<HTMLDialogElement, Props>(function Drawi
             </select>
           </label>
         )}
+        {sheet && shownIndex >= lead && parts[shownIndex - lead] && <GdtPanel part={parts[shownIndex - lead]} options={options} onOptions={onOptions}/>}
+        {sheet && shownIndex < lead && <p className="gdt-hint">Datums and tolerance frames belong to a part. Choose a part under Sheet shown to add them.</p>}
         {sheet && sheet.notes.length > 0 && (
           <div className="drawing-notes">
             <h3>Not on this sheet</h3>

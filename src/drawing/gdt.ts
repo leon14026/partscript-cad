@@ -62,6 +62,64 @@ const onFace: GdtCharacteristic[] = ['straightness', 'flatness', 'profile-line',
 
 export const viewSides: ViewSide[] = ['left', 'right', 'top', 'bottom'];
 
+/** What a characteristic can carry, for a form that offers only what makes sense. */
+export interface Capabilities {
+  /** Form tolerances have no datums, a profile may have them, and the rest need at least one. */
+  datums: 'none' | 'optional' | 'required';
+  hole: boolean;
+  face: boolean;
+  /** A Ø zone, which belongs to the axis of a hole. */
+  diameter: boolean;
+  /** M or L. */
+  modifier: boolean;
+}
+
+export function capabilities(characteristic: GdtCharacteristic): Capabilities {
+  const family = characteristics[characteristic].family;
+  return {
+    datums: family === 'form' ? 'none' : family === 'profile' ? 'optional' : 'required',
+    hole: onHole.includes(characteristic),
+    face: onFace.includes(characteristic),
+    diameter: cylindrical.includes(characteristic),
+    modifier: modifiable.includes(characteristic),
+  };
+}
+
+/** The characteristics a standard has, in the order of the standard's own table: form, profile, orientation, location, runout. */
+export function characteristicsOf(standard: GdtStandard): GdtCharacteristic[] {
+  return characteristicNames.filter((name) => characteristics[name].standards.includes(standard));
+}
+
+/**
+ * A frame after its characteristic or target changed, with what no longer applies taken off: the datums of a form tolerance, a Ø zone or a modifier
+ * that is not on a hole, and a target the characteristic cannot have. `hole` is a hole size to move to when the characteristic needs a hole.
+ */
+export function fitFrame(frame: GdtFrame, hole?: number): GdtFrame {
+  const caps = capabilities(frame.characteristic);
+  let target: GdtTarget = frame.target;
+  if ('hole' in target && !caps.hole) target = { view: 'front', side: 'top' };
+  else if (!('hole' in target) && !caps.face && hole !== undefined) target = { hole };
+  const onAHole = 'hole' in target;
+  const { diameter, modifier, datums, target: _target, ...rest } = frame;
+  const kept = caps.datums === 'none' ? [] : (datums ?? []).slice(0, 3);
+  return {
+    ...rest,
+    target,
+    ...(diameter && caps.diameter && onAHole ? { diameter: true } : {}),
+    ...(modifier && caps.modifier && onAHole ? { modifier } : {}),
+    ...(kept.length ? { datums: kept } : {}),
+  };
+}
+
+/** The first datum letter not yet used: A, B, C and on, skipping I, O and Q under ASME, then AA, AB and so on. */
+export function nextDatumLetter(used: string[], standard: GdtStandard): string {
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter((letter) => standard !== 'asme' || !/[IOQ]/.test(letter));
+  const free = letters.find((letter) => !used.includes(letter));
+  if (free) return free;
+  for (const first of letters) for (const second of letters) if (!used.includes(first + second)) return first + second;
+  return 'A';
+}
+
 /** A tolerance value: up to three decimals, no trailing zeros, always a leading zero (0.05, not .05). */
 export function toleranceText(value: number) {
   const rounded = Math.round(value * 1000) / 1000;

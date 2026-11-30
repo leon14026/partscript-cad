@@ -182,7 +182,10 @@ function sheetOf(part: PartDrawing, options: DrawingOptions, context: SheetConte
   // The hole callouts of each view, made once so the tolerance frames can be tied to them.
   const calloutsOf = new Map<ViewName, CalloutGroup[]>();
   for (const view of shown) calloutsOf.set(view.name, calloutGroups(holesOf.get(view.name) ?? []));
-  const own = options.gdt && part.names.map((name) => (Object.hasOwn(options.gdt!.parts, name) ? options.gdt!.parts[name] : undefined)).find(Boolean);
+  // The part's marks, when it has any and they are not hidden: a sheet with none says nothing about geometric tolerances.
+  const own = options.gdt && options.gdt.show !== false
+    ? part.names.map((name) => (Object.hasOwn(options.gdt!.parts, name) ? options.gdt!.parts[name] : undefined)).find((entry) => entry && (entry.datums.length || entry.frames.length))
+    : undefined;
   const plan = own ? planGdt(own, options.gdt!.standard, names, calloutsOf) : undefined;
   if (plan) notes.push(...plan.notes);
   const stacks = new Map<CalloutGroup, CalloutStack>();
