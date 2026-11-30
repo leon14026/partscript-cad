@@ -1137,7 +1137,7 @@ Every expected number is worked by hand.
 
 **Defaults chosen, which the owner may change:** third angle projection, ANSI A landscape, millimetres only, title block fields in the dialog and saved in the project, PDF first and DXF second in the order of work.
 
-**Out of scope:** tolerances and fits, GD&T, thread callouts (Partscript has no thread), surface finish and weld symbols, chamfer, slot and pocket dimensions, several sheets for one part, exploded views, sheet-metal flat patterns and bend tables, DWG (DXF only), editing a sheet on the page (the owner edits the SVG or DXF in another program), and drawings of an imported assembly until Phase 10 has opened it as separate parts.
+**Out of scope:** tolerances and fits, GD&T (Phase 16 proposes it), thread callouts (Partscript has no thread), surface finish and weld symbols, chamfer, slot and pocket dimensions, several sheets for one part, exploded views, sheet-metal flat patterns and bend tables, DWG (DXF only), editing a sheet on the page (the owner edits the SVG or DXF in another program), and drawings of an imported assembly until Phase 10 has opened it as separate parts.
 
 ---
 
@@ -1291,6 +1291,50 @@ Node tests as for Phase 14 (hand-worked volumes from the recipe, the metre conve
 **Out of scope:** assemblies and mates, `.sldprt` files, reading SolidWorks files, editing in SolidWorks and sending the change back.
 
 ---
+
+## Phase 16. Geometric tolerances (GD&T) on drawings (proposed 29 November 2026; the drawing side is built on branch `gdt`; nothing on the page reaches it yet)
+
+Phase 12 left GD&T out of scope and kept to one rule: nothing about tolerances is invented. That rule stays. A tolerance is the designer's intent and cannot be read from the solid, so every frame comes from outside, as data the owner writes, and the sheet only draws it and checks that it can mean something.
+
+### What was read (29 November 2026, from search results and not measured)
+
+- ASME Y14.5-2018 deleted concentricity and symmetry, and the written reason is that they were rarely inspected as the standard defined them; position, runout and profile of a surface do the same work and can be checked. The 2018 text also leans on profile for surfaces and moves plus-and-minus tolerancing to an appendix.
+- ISO 1101 keeps both, as coaxiality and symmetry. ISO's symmetry is close to ASME's position. ISO covers inspection as well as geometry.
+- The two systems differ in principle: ASME's envelope rule (size also controls form) against ISO 8015's independency principle (each tolerance stands alone unless the drawing says otherwise). The frames and symbols look almost the same, but the same frame can then mean a different thing.
+- So the sheet carries the standard's name in its general note, and a frame the chosen standard does not have (concentricity or symmetry under ASME) is refused with the reason, not drawn.
+
+### What is built (branch `gdt`)
+
+- `src/drawing/gdt.ts`: the 14 characteristic symbols drawn as lines, arcs and circles (the standard PDF font has none), feature control frames (symbol, zone with Ø, tolerance, M or L, up to three datums), datum feature symbols (a triangle on the face, a line and a square), checks that say why a frame cannot be drawn, and placement that keeps clear of what is already on the sheet.
+- Settings are `DrawingOptions.gdt` (`GdtOptions` in `types.ts`): the standard, and for each part its datum marks and frames. A frame is tied to the holes of one diameter (`target: { hole: 6 }`) or to a side of a view (`target: { view: 'front', side: 'top' }`). `readGdt` in `options.ts` reads it from the zip, the older JSON and the draft; whatever is not shaped like a mark is dropped.
+- Frames of a hole sit under its callout, a hole located by position has its ordinates boxed as basic dimensions, a datum or face frame goes to the first free place on its side, and the general note names the standard. A mark that cannot be placed, or a frame that means nothing, is named in `notes` with the reason.
+- `scripts/gdt-examples.ts` writes `docs/gdt-examples/`: one plate in three styles (A full ASME on ANSI B, B ISO first angle on A3, C lean), as SVG and one PDF.
+- Tests: `test/gdt.test.ts`, 13 tests. Frame widths are worked out by hand from the Helvetica widths (flatness 0.05 is 14.838 mm; position Ø0.25 M A B C is 40.372 mm), the 17 closed shapes on the plate sheet are counted by hand, and the ANSI A case is 146 mm of padding against 145.9 mm of area, so it goes to 1:2.
+
+### What is not built
+
+- Any way to enter it: no OpenSCAD syntax, no Drawing dialog table, no entry on the page. Tolerances can only come in through a saved project or code.
+- Datums on an axis (a hole or a shaft as datum A), which is where most real datums are; this needs the triangle on the dimension of the feature of size.
+- Plus-and-minus tolerances and fits, composite frames, projected zones, profile all around, datum targets, and marks on a section view or the isometric.
+- A filled datum triangle for ISO (the writers have no fill; the triangle is open in both).
+
+### Facts
+
+- **F52.** At 1:1 the plate with its frames needs 9 + 2 × 14 + 50 + 22 (top view) and 9 + 6 + 22 (front view) = 146 mm of height, and ANSI A has 145.9 mm. A callout row with frames is 7 + 6 + 1 = 14 mm instead of 7. F50 and F51 are on branch `phase-14`; this branch skips them.
+- **F53.** The first attempt reserved 20 mm on every side that carried a datum or a frame. That summed to more than the sheet and the plate fell to 1:50 with "too large for this sheet". The paddings every view already has (22 below, 9 above, 22 left, 14 right) hold a datum symbol with a short line on most sheets, so a sheet now tries extra room of 0, 8, 16, 24 and 32 mm in turn and keeps the first pass in which every mark was placed. A missing mark makes the sheet wrong and a smaller scale only makes it small, so when no pass places everything the one with the fewest missing marks wins.
+- **F54.** A callout with frames under it is wider than its text, and the leader of the callout above crossed the frames of the one below. The row choice now also tries hanging the frames to the left or right of their leader, and redraws the whole row hanging left when the centred pass forces a crossing. A leader to a face may cross a dimension line but never text, an arrow, a box, or another view.
+
+### Decisions the owner has to make (rule 10)
+
+1. **The standard to default to.** ASME Y14.5-2018 with third angle, or ISO 1101 with first angle. The sheet can do either, set per project.
+2. **How a tolerance is entered.** In the OpenSCAD file beside `part()` (for example `datum("A", view = "front", side = "bottom")` and `tolerance("position", 0.25, hole = 6, modifier = "M", datums = "A B C")`), in a table in the Drawing dialog, or both. The first keeps it with the model and in version control; the second is quicker to try.
+3. **How much to show.** The three examples are three answers: everything, ISO, or only the holes. Nothing is drawn unless it is written, in all three.
+
+### Acceptance (all the owner's to answer)
+
+- [ ] He has looked at the three example sheets and chosen a style (A, B or C, or a mix).
+- [ ] He has chosen how to enter a tolerance (decision 2).
+- [ ] He has drawn his own part with frames and the sheet is right for his shop.
 
 ## Backlog
 

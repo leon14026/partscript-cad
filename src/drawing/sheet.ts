@@ -1,8 +1,9 @@
 import { textWidth } from './font.ts';
 import {
   Paper, calloutGroups, calloutRows, circleView, cutReserve, drawCallouts, drawCuttingLine, drawOrdinates, drawOverall, drawTurned, fmt, hatchLines, style, toSheet, viewAxis,
-  type CutMark, type PlacedFrame,
+  type CalloutGroup, type CalloutStack, type CutMark, type PlacedFrame,
 } from './dimensions.ts';
+import { gdtNote, placeDatum, placeFaceFrame, planGdt, reserveFor, stackOf, viewBox } from './gdt.ts';
 import { borderMargin, chooseViews, drawingArea, placeViews, scaleSteps, scaleText, sheetSizes, titleBlock, type ViewRequest } from './layout.ts';
 import type { AssemblyDrawing, DrawingOptions, DrawingResult, HoleData, PartDrawing, Sheet, SheetSize, Vec2, ViewData, ViewName } from './types.ts';
 
@@ -15,6 +16,19 @@ export interface SheetContext {
 }
 
 export const generalNote = 'DIMENSIONS IN MM. TOLERANCES NOT SPECIFIED.';
+
+/** The general note in the lower left corner, in as many lines as it takes to stay clear of the title block. One line when it fits. */
+function drawGeneralNote(paper: Paper, text: string, size: SheetSize) {
+  const room = sheetSizes[size].width - 2 * borderMargin - titleBlock.width - 8;
+  const lines: string[] = [];
+  for (const word of text.split(' ')) {
+    const last = lines.length - 1;
+    if (last >= 0 && textWidth(`${lines[last]} ${word}`, 2.5) <= room) lines[last] += ` ${word}`;
+    else lines.push(word);
+  }
+  // The first line is the top one.
+  lines.forEach((line, i) => paper.text('TEXT', [borderMargin + 3, borderMargin + 3 + (lines.length - 1 - i) * 3.2], line, 2.5, 'start'));
+}
 
 export function defaultOptions(): DrawingOptions {
   return { size: 'ansi-a', projection: 'third', hidden: 'auto', title: { drawnBy: '', date: '', revision: 'A', material: '' } };
@@ -91,8 +105,27 @@ function titleBlockEntities(paper: Paper, part: { names: string[]; quantity: num
   });
 }
 
+/**
+ * The extra room, in millimetres, that a view gives each side that carries a datum or a frame, tried in order. The paddings every view already has
+ * hold a symbol on most sheets, so the first pass asks for nothing and the scale stays as large as it would be without tolerances.
+ */
+const gdtReserves = [0, 8, 16, 24, 32];
+
 /** The sheet of one part. */
 export function buildSheet(part: PartDrawing, options: DrawingOptions, context: SheetContext = {}): Sheet {
+  let best: { sheet: Sheet; trouble: number } | undefined;
+  for (const extra of gdtReserves) {
+    const attempt = sheetOf(part, options, context, extra);
+    if (attempt.trouble === 0 || !attempt.reserving) return attempt.sheet;
+    // A mark that is missing makes the sheet wrong, and a smaller scale only makes it small, so the fewest missing marks wins.
+    if (!best || attempt.trouble < best.trouble) best = attempt;
+  }
+  return best!.sheet;
+}
+
+/** One pass at the sheet of a part. `trouble` counts the marks that did not fit; `reserving` says whether more room could change that. */
+function sheetOf(part: PartDrawing, options: DrawingOptions, context: SheetContext, extra: number): { sheet: Sheet; trouble: number; reserving: boolean } {
+  let trouble = 0;
   const notes = [...part.notes];
   const names = chooseViews(part);
   const sheet = sheetSizes[options.size];
@@ -146,22 +179,37 @@ export function buildSheet(part: PartDrawing, options: DrawingOptions, context: 
     const place = viewAxis(name, section.axis);
     return place === undefined ? undefined : { horizontal: place === 1, at: section.at };
   };
+  // The hole callouts of each view, made once so the tolerance frames can be tied to them.
+  const calloutsOf = new Map<ViewName, CalloutGroup[]>();
+  for (const view of shown) calloutsOf.set(view.name, calloutGroups(holesOf.get(view.name) ?? []));
+  const own = options.gdt && part.names.map((name) => (Object.hasOwn(options.gdt!.parts, name) ? options.gdt!.parts[name] : undefined)).find(Boolean);
+  const plan = own ? planGdt(own, options.gdt!.standard, names, calloutsOf) : undefined;
+  if (plan) notes.push(...plan.notes);
+  const stacks = new Map<CalloutGroup, CalloutStack>();
+  if (plan) for (const [group, list] of plan.holeFrames) stacks.set(group, stackOf(list));
+  const tallest = (view: ViewName) => Math.max(0, ...(calloutsOf.get(view) ?? []).map((group) => stacks.get(group)?.height ?? 0));
+
   const requests: ViewRequest[] = shown.map((view) => {
-    const groups = calloutGroups(holesOf.get(view.name) ?? []);
-    const { rows, stride } = calloutRows(groups);
+    const groups = calloutsOf.get(view.name) ?? [];
+    const { rows, stride } = calloutRows(groups, tallest(view.name));
     const turned = view.name === turnedView ? diameters * 9 + 4 : 0;
     const cut = cutOf(view.name);
+    const room = plan ? reserveFor(plan, view.name, extra) : { left: 0, right: 0, top: 0, bottom: 0 };
     return {
       view,
-      top: rows * stride + (turned && !turnedAcross ? turned : 0) + (cut && !cut.horizontal ? cutReserve : 0),
-      right: (turned && turnedAcross ? turned : 0) + (cut?.horizontal ? cutReserve : 0),
-      bottom: cut && !cut.horizontal ? cutReserve : 0,
+      top: rows * stride + (turned && !turnedAcross ? turned : 0) + (cut && !cut.horizontal ? cutReserve : 0) + room.top,
+      right: (turned && turnedAcross ? turned : 0) + (cut?.horizontal ? cutReserve : 0) + room.right,
+      bottom: (cut && !cut.horizontal ? cutReserve : 0) + room.bottom,
+      left: room.left,
     };
   });
   if (section) requests.push({ view: section.view });
   const longest = Math.max(...[0, 1, 2].map((i) => part.bounds.max[i] - part.bounds.min[i]));
   const layout = placeViews(requests, options.projection, options.size, longest < 20);
-  if (!layout.fits) notes.push('The part is too large for this sheet even at the smallest scale. Choose a larger sheet.');
+  if (!layout.fits) {
+    notes.push('The part is too large for this sheet even at the smallest scale. Choose a larger sheet.');
+    trouble += 100;
+  }
 
   const paper = new Paper();
   border(paper, options.size);
@@ -190,20 +238,40 @@ export function buildSheet(part: PartDrawing, options: DrawingOptions, context: 
     const flags = overall.get(view.name);
     const cut = cutOf(view.name);
     if (flags) drawOverall(paper, frame, flags.width, flags.height, { bottom: 17 + (cut && !cut.horizontal ? cutReserve : 0), right: 10 + (cut?.horizontal ? cutReserve : 0) });
-    const own = holesOf.get(view.name) ?? [];
-    if (own.length) {
-      const unplaced = drawCallouts(paper, frame, calloutGroups(own), cut);
+    const viewHoles = holesOf.get(view.name) ?? [];
+    if (viewHoles.length) {
+      const unplaced = drawCallouts(paper, frame, calloutsOf.get(view.name)!, cut, stacks, plan ? { left: drawingArea(options.size).left + 2, right: drawingArea(options.size).right - 2 } : undefined);
       if (unplaced.length) notes.push(`${plural(unplaced.length, 'hole callout', 'hole callouts')} did not fit above the ${view.name} view and ${unplaced.length === 1 ? 'is' : 'are'} not drawn: ${unplaced.join('; ')}.`);
-      notes.push(...drawOrdinates(paper, frame, own, cut));
+      notes.push(...drawOrdinates(paper, frame, viewHoles, cut, plan?.basic.has(view.name)));
     }
     if (part.turned && view.name === turnedView) drawTurned(paper, frame, part.turned);
     if (section && view.name === section.lineIn) drawCuttingLine(paper, frame, section.axis, section.at, section.looking, section.label);
   }
 
-  paper.text('TEXT', [borderMargin + 3, borderMargin + 3], generalNote, 2.5, 'start');
+  // Datums and frames on faces go last, so each can keep clear of everything already drawn, on every view.
+  if (plan) {
+    const area = drawingArea(options.size);
+    /** The other views, which a mark must not run into. */
+    const others = (name: ViewName) => [...frames.values()].filter((other) => other.name !== name).map((other) => viewBox(other, 2));
+    for (const mark of plan.datums) {
+      if (!placeDatum(paper, area, others(mark.view), frames.get(mark.view)!, mark)) {
+        notes.push(`Datum ${mark.letter} could not be placed on the ${mark.side} of the ${mark.view} view without touching other marks. Choose a larger sheet, or mark another face.`);
+        trouble++;
+      }
+    }
+    for (const item of plan.faceFrames) {
+      if (!placeFaceFrame(paper, area, others(item.view), frames.get(item.view)!, item.side, item.frame)) {
+        notes.push(`A frame on the ${item.side} of the ${item.view} view could not be placed without touching other marks. Choose a larger sheet.`);
+        trouble++;
+      }
+    }
+  }
+
+  drawGeneralNote(paper, options.gdt && own ? gdtNote(options.gdt.standard) : generalNote, options.size);
   titleBlockEntities(paper, part, options, scaleText(layout.scale));
   const file = part.names[0].replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'part';
-  return { name: file, width: sheet.width, height: sheet.height, entities: paper.entities, scale: scaleText(layout.scale), notes };
+  const reserving = !!plan && (plan.datums.length > 0 || plan.faceFrames.length > 0);
+  return { sheet: { name: file, width: sheet.width, height: sheet.height, entities: paper.entities, scale: scaleText(layout.scale), notes }, trouble, reserving };
 }
 
 /** Columns of the parts list on the assembly sheet, in millimetres from its left edge. The list is as wide as the title block. */

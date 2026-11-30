@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" font-family="Helvetica, Arial, sans-serif">
+<rect width="420" height="297" fill="#fff"/>
+<g id="BORDER" fill="none" stroke="#000" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round">
+  <polygon points="10,287 410,287 410,10 10,10"/>
+  <polygon points="280,287 410,287 410,247 280,247"/>
+  <line x1="280" y1="274" x2="410" y2="274"/>
+  <line x1="280" y1="261" x2="410" y2="261"/>
+  <line x1="310" y1="274" x2="310" y2="261"/>
+  <line x1="340" y1="274" x2="340" y2="261"/>
+  <line x1="385" y1="274" x2="385" y2="261"/>
+  <line x1="320" y1="287" x2="320" y2="274"/>
+  <line x1="350" y1="287" x2="350" y2="274"/>
+  <line x1="365" y1="287" x2="365" y2="274"/>
+</g>
+<g id="HIDDEN" fill="none" stroke="#000" stroke-width="0.25" stroke-dasharray="3 1.5" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="174" y1="179.5" x2="174" y2="129.5"/>
+  <line x1="174" y1="179.5" x2="254" y2="179.5"/>
+  <line x1="174" y1="129.5" x2="254" y2="129.5"/>
+  <line x1="254" y1="179.5" x2="254" y2="129.5"/>
+  <circle cx="184" cy="169.5" r="3"/>
+  <circle cx="244" cy="169.5" r="3"/>
+  <circle cx="184" cy="139.5" r="3"/>
+  <circle cx="214" cy="154.5" r="10"/>
+  <circle cx="244" cy="139.5" r="3"/>
+  <line x1="181" y1="70.5" x2="181" y2="64.5"/>
+  <line x1="241" y1="70.5" x2="241" y2="64.5"/>
+  <line x1="204" y1="70.5" x2="204" y2="64.5"/>
+  <line x1="174" y1="70.5" x2="174" y2="64.5"/>
+  <line x1="174" y1="64.5" x2="254" y2="64.5"/>
+  <line x1="187" y1="64.5" x2="181" y2="64.5"/>
+  <line x1="247" y1="64.5" x2="241" y2="64.5"/>
+  <line x1="224" y1="64.5" x2="204" y2="64.5"/>
+  <line x1="174" y1="70.5" x2="254" y2="70.5"/>
+  <line x1="254" y1="70.5" x2="254" y2="64.5"/>
+  <line x1="187" y1="70.5" x2="181" y2="70.5"/>
+  <line x1="247" y1="70.5" x2="241" y2="70.5"/>
+  <line x1="224" y1="70.5" x2="204" y2="70.5"/>
+  <line x1="187" y1="70.5" x2="187" y2="64.5"/>
+  <line x1="247" y1="70.5" x2="247" y2="64.5"/>
+  <line x1="224" y1="70.5" x2="224" y2="64.5"/>
+</g>
+<g id="OUTLINE" fill="none" stroke="#000" stroke-width="0.5" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="174" y1="179.5" x2="174" y2="129.5"/>
+  <line x1="174" y1="179.5" x2="254" y2="179.5"/>
+  <line x1="174" y1="129.5" x2="254" y2="129.5"/>
+  <line x1="254" y1="179.5" x2="254" y2="129.5"/>
+  <circle cx="184" cy="169.5" r="3"/>
+  <circle cx="244" cy="169.5" r="3"/>
+  <circle cx="184" cy="139.5" r="3"/>
+  <circle cx="214" cy="154.5" r="10"/>
+  <circle cx="244" cy="139.5" r="3"/>
+  <line x1="174" y1="70.5" x2="174" y2="64.5"/>
+  <line x1="174" y1="70.5" x2="254" y2="70.5"/>
+  <line x1="254" y1="70.5" x2="254" y2="64.5"/>
+  <line x1="174" y1="64.5" x2="254" y2="64.5"/>
+  <polygon points="363,269.5 371,271.5 371,264.5 363,266.5"/>
+  <circle cx="378.5" cy="268" r="3.4"/>
+  <circle cx="378.5" cy="268" r="1.7"/>
+</g>
+<g id="DIM" fill="none" stroke="#000" stroke-width="0.18" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="255" y1="179.5" x2="266" y2="179.5"/>
+  <line x1="255" y1="129.5" x2="266" y2="129.5"/>
+  <line x1="264" y1="179.5" x2="264" y2="129.5"/>
+  <polygon fill="#000" stroke="none" points="264,179.5 264.55,176.5 263.45,176.5"/>
+  <polygon fill="#000" stroke="none" points="264,129.5 263.45,132.5 264.55,132.5"/>
+  <text x="262.8" y="154.5" font-size="3" text-anchor="middle" fill="#000" stroke="none" transform="rotate(-90 262.8 154.5)">50</text>
+  <line x1="184" y1="136.5" x2="184" y2="126.5"/>
+  <polygon fill="#000" stroke="none" points="184,136.5 184.55,133.5 183.45,133.5"/>
+  <polygon points="163.814,125.5 204.186,125.5 204.186,119.5 163.814,119.5"/>
+  <circle cx="166.814" cy="122.5" r="1.8"/>
+  <line x1="164.294" y1="122.5" x2="169.334" y2="122.5"/>
+  <line x1="166.814" y1="125.02" x2="166.814" y2="119.98"/>
+  <line x1="169.814" y1="125.5" x2="169.814" y2="119.5"/>
+  <text x="171.314" y="123.571" font-size="3" text-anchor="start" fill="#000" stroke="none">Ø0.25</text>
+  <circle cx="182.586" cy="122.5" r="2.1"/>
+  <text x="182.586" y="123.428" font-size="2.6" text-anchor="middle" fill="#000" stroke="none">M</text>
+  <line x1="186.186" y1="125.5" x2="186.186" y2="119.5"/>
+  <text x="188.186" y="123.571" font-size="3" text-anchor="start" fill="#000" stroke="none">A</text>
+  <line x1="192.186" y1="125.5" x2="192.186" y2="119.5"/>
+  <text x="194.186" y="123.571" font-size="3" text-anchor="start" fill="#000" stroke="none">B</text>
+  <line x1="198.186" y1="125.5" x2="198.186" y2="119.5"/>
+  <text x="200.103" y="123.571" font-size="3" text-anchor="start" fill="#000" stroke="none">C</text>
+  <text x="184" y="118.5" font-size="3" text-anchor="middle" fill="#000" stroke="none">4X Ø6 THRU</text>
+  <line x1="214" y1="144.5" x2="214" y2="126.5"/>
+  <polygon fill="#000" stroke="none" points="214,144.5 214.55,141.5 213.45,141.5"/>
+  <polygon points="211.5,125.5 245.004,125.5 245.004,119.5 211.5,119.5"/>
+  <circle cx="214.5" cy="122.5" r="1.8"/>
+  <line x1="211.98" y1="122.5" x2="217.02" y2="122.5"/>
+  <line x1="214.5" y1="125.02" x2="214.5" y2="119.98"/>
+  <line x1="217.5" y1="125.5" x2="217.5" y2="119.5"/>
+  <text x="219" y="123.571" font-size="3" text-anchor="start" fill="#000" stroke="none">Ø0.1</text>
+  <line x1="227.004" y1="125.5" x2="227.004" y2="119.5"/>
+  <text x="229.004" y="123.571" font-size="3" text-anchor="start" fill="#000" stroke="none">A</text>
+  <line x1="233.004" y1="125.5" x2="233.004" y2="119.5"/>
+  <text x="235.004" y="123.571" font-size="3" text-anchor="start" fill="#000" stroke="none">B</text>
+  <line x1="239.004" y1="125.5" x2="239.004" y2="119.5"/>
+  <text x="240.921" y="123.571" font-size="3" text-anchor="start" fill="#000" stroke="none">C</text>
+  <text x="211.5" y="118.5" font-size="3" text-anchor="start" fill="#000" stroke="none">Ø20 THRU</text>
+  <line x1="184" y1="172.5" x2="184" y2="183.5"/>
+  <text x="184" y="187" font-size="2.5" text-anchor="middle" fill="#000" stroke="none">10</text>
+  <polygon points="181.81,187.8 186.19,187.8 186.19,184.4 181.81,184.4"/>
+  <line x1="214" y1="164.5" x2="214" y2="183.5"/>
+  <text x="214" y="187" font-size="2.5" text-anchor="middle" fill="#000" stroke="none">40</text>
+  <polygon points="211.81,187.8 216.19,187.8 216.19,184.4 211.81,184.4"/>
+  <line x1="244" y1="172.5" x2="244" y2="183.5"/>
+  <text x="244" y="187" font-size="2.5" text-anchor="middle" fill="#000" stroke="none">70</text>
+  <polygon points="241.81,187.8 246.19,187.8 246.19,184.4 241.81,184.4"/>
+  <line x1="181" y1="169.5" x2="170" y2="169.5"/>
+  <text x="169" y="170.75" font-size="2.5" text-anchor="end" fill="#000" stroke="none">10</text>
+  <polygon points="165.42,171.55 169.8,171.55 169.8,168.15 165.42,168.15"/>
+  <line x1="204" y1="154.5" x2="170" y2="154.5"/>
+  <text x="169" y="155.75" font-size="2.5" text-anchor="end" fill="#000" stroke="none">25</text>
+  <polygon points="165.42,156.55 169.8,156.55 169.8,153.15 165.42,153.15"/>
+  <line x1="181" y1="139.5" x2="170" y2="139.5"/>
+  <text x="169" y="140.75" font-size="2.5" text-anchor="end" fill="#000" stroke="none">40</text>
+  <polygon points="165.42,141.55 169.8,141.55 169.8,138.15 165.42,138.15"/>
+  <text x="174" y="187" font-size="2.5" text-anchor="middle" fill="#000" stroke="none">0</text>
+  <text x="169" y="180.75" font-size="2.5" text-anchor="end" fill="#000" stroke="none">0</text>
+  <line x1="174" y1="71.5" x2="174" y2="89.5"/>
+  <line x1="254" y1="71.5" x2="254" y2="89.5"/>
+  <line x1="174" y1="87.5" x2="254" y2="87.5"/>
+  <polygon fill="#000" stroke="none" points="174,87.5 177,88.05 177,86.95"/>
+  <polygon fill="#000" stroke="none" points="254,87.5 251,86.95 251,88.05"/>
+  <text x="214" y="86.3" font-size="3" text-anchor="middle" fill="#000" stroke="none">80</text>
+  <line x1="255" y1="70.5" x2="266" y2="70.5"/>
+  <line x1="255" y1="64.5" x2="266" y2="64.5"/>
+  <line x1="264" y1="75.5" x2="264" y2="59.5"/>
+  <polygon fill="#000" stroke="none" points="264,70.5 263.45,73.5 264.55,73.5"/>
+  <polygon fill="#000" stroke="none" points="264,64.5 264.55,61.5 263.45,61.5"/>
+  <text x="262.8" y="58.5" font-size="3" text-anchor="start" fill="#000" stroke="none" transform="rotate(-90 262.8 58.5)">6</text>
+  <polygon points="212.5,70.5 215.5,70.5 214,73.1"/>
+  <line x1="214" y1="73.1" x2="214" y2="77.1"/>
+  <polygon points="211,83.1 217,83.1 217,77.1 211,77.1"/>
+  <text x="214" y="81.171" font-size="3" text-anchor="middle" fill="#000" stroke="none">A</text>
+  <polygon points="174,160.5 174,163.5 171.4,162"/>
+  <line x1="171.4" y1="162" x2="167.4" y2="162"/>
+  <polygon points="161.4,165 167.4,165 167.4,159 161.4,159"/>
+  <text x="164.4" y="163.071" font-size="3" text-anchor="middle" fill="#000" stroke="none">B</text>
+  <polygon points="188.5,179.5 191.5,179.5 190,182.1"/>
+  <line x1="190" y1="182.1" x2="190" y2="186.1"/>
+  <polygon points="187,192.1 193,192.1 193,186.1 187,186.1"/>
+  <text x="190" y="190.171" font-size="3" text-anchor="middle" fill="#000" stroke="none">C</text>
+  <line x1="214" y1="64.5" x2="214" y2="56.5"/>
+  <polygon fill="#000" stroke="none" points="214,64.5 214.55,61.5 213.45,61.5"/>
+  <polygon points="203.581,56.5 224.419,56.5 224.419,50.5 203.581,50.5"/>
+  <line x1="205.261" y1="55.18" x2="206.581" y2="51.82"/>
+  <line x1="206.821" y1="55.18" x2="208.141" y2="51.82"/>
+  <line x1="209.581" y1="56.5" x2="209.581" y2="50.5"/>
+  <text x="211.081" y="54.571" font-size="3" text-anchor="start" fill="#000" stroke="none">0.05</text>
+  <line x1="218.419" y1="56.5" x2="218.419" y2="50.5"/>
+  <text x="220.419" y="54.571" font-size="3" text-anchor="start" fill="#000" stroke="none">A</text>
+  <line x1="254" y1="169.5" x2="268" y2="169.5"/>
+  <polygon fill="#000" stroke="none" points="254,169.5 257,170.05 257,168.95"/>
+  <polygon points="268,172.5 287.17,172.5 287.17,166.5 268,166.5"/>
+  <line x1="269.2" y1="171" x2="272.8" y2="171"/>
+  <line x1="271" y1="171" x2="271" y2="167.7"/>
+  <line x1="274" y1="172.5" x2="274" y2="166.5"/>
+  <text x="275.5" y="170.571" font-size="3" text-anchor="start" fill="#000" stroke="none">0.1</text>
+  <line x1="281.17" y1="172.5" x2="281.17" y2="166.5"/>
+  <text x="283.17" y="170.571" font-size="3" text-anchor="start" fill="#000" stroke="none">A</text>
+</g>
+<g id="TEXT" fill="none" stroke="#000" stroke-width="0.18" stroke-linecap="round" stroke-linejoin="round">
+  <text x="13" y="284" font-size="2.5" text-anchor="start" fill="#000" stroke="none">DIMENSIONS IN MM. GEOMETRICAL TOLERANCES PER ISO 1101. OTHER TOLERANCES NOT SPECIFIED.</text>
+  <text x="281.5" y="250.2" font-size="2" text-anchor="start" fill="#000" stroke="none">PART</text>
+  <text x="281.5" y="258" font-size="5" text-anchor="start" fill="#000" stroke="none">plate</text>
+  <text x="281.5" y="264.2" font-size="2" text-anchor="start" fill="#000" stroke="none">SCALE</text>
+  <text x="281.5" y="271" font-size="3.5" text-anchor="start" fill="#000" stroke="none">1:1</text>
+  <text x="311.5" y="264.2" font-size="2" text-anchor="start" fill="#000" stroke="none">SHEET</text>
+  <text x="311.5" y="271" font-size="3.5" text-anchor="start" fill="#000" stroke="none">A3</text>
+  <text x="341.5" y="264.2" font-size="2" text-anchor="start" fill="#000" stroke="none">PROJECTION</text>
+  <text x="341.5" y="271" font-size="2.5" text-anchor="start" fill="#000" stroke="none">FIRST ANGLE</text>
+  <text x="386.5" y="264.2" font-size="2" text-anchor="start" fill="#000" stroke="none">UNITS</text>
+  <text x="386.5" y="271" font-size="3.5" text-anchor="start" fill="#000" stroke="none">MM</text>
+  <text x="281.5" y="277.2" font-size="2" text-anchor="start" fill="#000" stroke="none">DRAWN BY</text>
+  <text x="281.5" y="284" font-size="3.5" text-anchor="start" fill="#000" stroke="none">EXAMPLE</text>
+  <text x="321.5" y="277.2" font-size="2" text-anchor="start" fill="#000" stroke="none">DATE</text>
+  <text x="321.5" y="284" font-size="3.5" text-anchor="start" fill="#000" stroke="none">2026-11-29</text>
+  <text x="351.5" y="277.2" font-size="2" text-anchor="start" fill="#000" stroke="none">REV</text>
+  <text x="351.5" y="284" font-size="3.5" text-anchor="start" fill="#000" stroke="none">A</text>
+  <text x="366.5" y="277.2" font-size="2" text-anchor="start" fill="#000" stroke="none">MATERIAL</text>
+  <text x="366.5" y="284" font-size="3.5" text-anchor="start" fill="#000" stroke="none"></text>
+</g>
+</svg>

@@ -119,12 +119,68 @@ export interface TitleFields {
   material: string;
 }
 
+/** The standard a sheet's geometric tolerances follow. It decides which symbols may be used and what the general note says. */
+export type GdtStandard = 'asme' | 'iso';
+
+export type GdtCharacteristic =
+  | 'straightness' | 'flatness' | 'circularity' | 'cylindricity'
+  | 'profile-line' | 'profile-surface'
+  | 'angularity' | 'perpendicularity' | 'parallelism'
+  | 'position' | 'concentricity' | 'symmetry'
+  | 'runout' | 'total-runout';
+
+/** Which side of a view's box: the face of the part that is seen edge-on there. */
+export type ViewSide = 'left' | 'right' | 'top' | 'bottom';
+
+/** Maximum (M) and least (L) material condition. */
+export type Modifier = 'M' | 'L';
+
+/** A datum feature symbol on a face, drawn on one side of one view. */
+export interface DatumMark {
+  letter: string;
+  view: ViewName;
+  side: ViewSide;
+}
+
+export interface DatumRef {
+  letter: string;
+  modifier?: Modifier;
+}
+
+/** What a frame controls: the holes of one diameter, or the face on one side of a view. */
+export type GdtTarget = { hole: number } | { view: ViewName; side: ViewSide };
+
+export interface GdtFrame {
+  characteristic: GdtCharacteristic;
+  /** The width of the tolerance zone in millimetres. */
+  tolerance: number;
+  /** The zone is a cylinder: the value is written with Ø. */
+  diameter?: boolean;
+  modifier?: Modifier;
+  /** Up to three, in order: primary, secondary, tertiary. */
+  datums?: DatumRef[];
+  target: GdtTarget;
+}
+
+export interface PartGdt {
+  datums: DatumMark[];
+  frames: GdtFrame[];
+}
+
+/** Geometric tolerances for a drawing set. `parts` is keyed by the part's name. */
+export interface GdtOptions {
+  standard: GdtStandard;
+  parts: Record<string, PartGdt>;
+}
+
 export interface DrawingOptions {
   size: SheetSize;
   projection: Projection;
   /** Draw hidden lines where the view has them. `auto` follows the limit of `hiddenLineLimit`. */
   hidden: 'auto' | 'on' | 'off';
   title: TitleFields;
+  /** Datums and feature control frames. Absent for a drawing without geometric tolerances. */
+  gdt?: GdtOptions;
 }
 
 export type Layer = 'OUTLINE' | 'HIDDEN' | 'DIM' | 'HATCH' | 'TEXT' | 'BORDER';

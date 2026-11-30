@@ -178,10 +178,20 @@ export function calloutGroups(holes: HoleData[]): CalloutGroup[] {
 /** How many rows of callouts a view needs above it, and how far apart the rows are. */
 export const maxCalloutRows = 6;
 
-export function calloutRows(groups: CalloutGroup[]) {
+export function calloutRows(groups: CalloutGroup[], stack = 0) {
   const rows = Math.min(maxCalloutRows, groups.length);
-  const stride = groups.some((group) => group.lines.length > 1) ? 11 : 7;
+  // A callout with tolerance frames under its text needs the frames' height more, and a millimetre to keep them off the text.
+  const stride = (groups.some((group) => group.lines.length > 1) ? 11 : 7) + (stack ? stack + 1 : 0);
   return { rows, stride };
+}
+
+type Align = 'centre' | 'left' | 'right';
+
+/** What goes under a callout's text, such as the feature control frames of the holes: how big it is, and how to draw it from its lower left corner. */
+export interface CalloutStack {
+  width: number;
+  height: number;
+  draw(paper: Paper, x: number, y: number): void;
 }
 
 export interface PlacedFrame {
@@ -207,54 +217,93 @@ export interface CutMark {
 export const cutReserve = 9;
 
 /** Leaders and text for the holes of one view, in rows above it, each leader straight up from its hole. */
-export function drawCallouts(paper: Paper, frame: PlacedFrame, groups: CalloutGroup[], cut?: CutMark): string[] {
+export function drawCallouts(paper: Paper, frame: PlacedFrame, groups: CalloutGroup[], cut?: CutMark, stacks?: Map<CalloutGroup, CalloutStack>, across?: { left: number; right: number }): string[] {
+  // Frames centred on their leaders look best, but when that makes a leader cross a frame, hanging them to the left of their leaders often does not.
+  const start = paper.entities.length;
+  const first = drawCalloutsIn(paper, frame, groups, cut, stacks, across, ['centre', 'right', 'left']);
+  if (!first.crossed || !stacks?.size) return first.unplaced;
+  const keep = paper.entities.splice(start);
+  const second = drawCalloutsIn(paper, frame, groups, cut, stacks, across, ['right', 'centre', 'left']);
+  if (second.crossed < first.crossed) return second.unplaced;
+  paper.entities.length = start;
+  paper.entities.push(...keep);
+  return first.unplaced;
+}
+
+function drawCalloutsIn(paper: Paper, frame: PlacedFrame, groups: CalloutGroup[], cut: CutMark | undefined, stacks: Map<CalloutGroup, CalloutStack> | undefined, across: { left: number; right: number } | undefined, order: Align[]): { unplaced: string[]; crossed: number } {
   const map = toSheet(frame);
-  const { stride } = calloutRows(groups);
+  const tallest = Math.max(0, ...[...(stacks?.values() ?? [])].map((stack) => stack.height));
+  const { stride } = calloutRows(groups, tallest);
   const top = map([0, frame.box[3]])[1] + (cut && !cut.horizontal ? cutReserve : 0);
   /** Where each callout went: its row, the x of its leader and the stretch its text covers. */
   const placed: { row: number; x: number; from: number; to: number }[] = [];
   const ordered = [...groups].sort((a, b) => holePlace(frame.name, a.hole)[0] - holePlace(frame.name, b.hole)[0]);
   /** The callouts that no row had room for, as the first line of each. */
   const unplaced: string[] = [];
+  /** The callouts whose leader had to cross text or a frame. */
+  let crossed = 0;
   for (const group of ordered) {
     const centre = map(holePlace(frame.name, group.hole));
     const radius = (group.hole.diameter / 2) * frame.scale;
-    const width = Math.max(...group.lines.map((line) => textWidth(line, style.textHeight)));
-    const span = { from: centre[0] - width / 2 - 2, to: centre[0] + width / 2 + 2 };
+    const stack = stacks?.get(group);
+    const width = Math.max(stack?.width ?? 0, ...group.lines.map((line) => textWidth(line, style.textHeight)));
+    // A callout with frames under it is wide, so it may hang to one side of its leader to keep clear of the leaders of the others.
+    const aligns: Align[] = stack ? order : ['centre'];
+    const spanOf = (align: Align) => (align === 'centre' ? { from: centre[0] - width / 2 - 2, to: centre[0] + width / 2 + 2 }
+      : align === 'right' ? { from: centre[0] - width - 2, to: centre[0] + 3 } : { from: centre[0] - 3, to: centre[0] + width + 2 });
     // The lowest row where the text touches no other text, no leader from a row above crosses it, and this leader crosses no text in the
     // rows below. When there is no such row, the leader may cross text, which is untidy but loses no callout.
-    const free = (r: number, strict: boolean) => placed.every((other) => (
+    const free = (r: number, strict: boolean, span: { from: number; to: number }) => placed.every((other) => (
       other.row === r ? span.to <= other.from || span.from >= other.to
         : !strict ? true
           : other.row < r ? centre[0] < other.from || centre[0] > other.to
             : other.x < span.from || other.x > span.to
     ));
     const rowsToTry = Array.from({ length: maxCalloutRows }, (_, r) => r);
-    const row = rowsToTry.find((r) => free(r, true)) ?? rowsToTry.find((r) => free(r, false));
-    if (row === undefined) {
+    const onSheet = (span: { from: number; to: number }) => !across || (span.from >= across.left && span.to <= across.right);
+    const choices = (strict: boolean, bounded: boolean) => rowsToTry.flatMap((r) => aligns.map((align) => ({ row: r, align, span: spanOf(align) })).filter((choice) => free(r, strict, choice.span) && (!bounded || onSheet(choice.span))));
+    const choice = choices(true, true)[0] ?? choices(true, false)[0] ?? choices(false, true)[0] ?? choices(false, false)[0];
+    if (choice === undefined) {
       unplaced.push(group.lines.join(', '));
       continue;
     }
+    if (!choices(true, false).some((other) => other.row === choice.row && other.align === choice.align)) crossed++;
+    const { row, align, span } = choice;
     placed.push({ row, x: centre[0], from: span.from, to: span.to });
     const base = top + 4 + row * stride;
+    /** The text sits above the frames, and the leader ends under them. */
+    const lift = stack ? stack.height + 1 : 0;
     // A hole on the cutting line would have its leader lie along the line's mark, so that leader slants away to the right.
     const onLine = cut && !cut.horizontal && Math.abs(holePlace(frame.name, group.hole)[0] - cut.at) < 0.005;
     if (onLine) {
       const start: Vec2 = [centre[0] + radius * Math.SQRT1_2, centre[1] + radius * Math.SQRT1_2];
       paper.line('DIM', start, [centre[0] + 9, base - 1]);
       paper.arrow(start, Math.atan2(-Math.SQRT1_2, -Math.SQRT1_2));
-      group.lines.slice().reverse().forEach((line, i) => paper.text('DIM', [centre[0] + 9, base + i * 3.8], line, style.textHeight, 'start'));
+      stack?.draw(paper, centre[0] + 9, base);
+      group.lines.slice().reverse().forEach((line, i) => paper.text('DIM', [centre[0] + 9, base + lift + i * 3.8], line, style.textHeight, 'start'));
       continue;
     }
     paper.line('DIM', [centre[0], centre[1] + radius], [centre[0], base - 1]);
     paper.arrow([centre[0], centre[1] + radius], -Math.PI / 2);
-    group.lines.slice().reverse().forEach((line, i) => paper.text('DIM', [centre[0], base + i * 3.8], line, style.textHeight, 'middle'));
+    // Where the frames start, where the text sits and how it is anchored, for each way the callout can hang from its leader.
+    const edge = align === 'centre' ? centre[0] - (stack?.width ?? 0) / 2 : align === 'right' ? centre[0] + 2.5 - (stack?.width ?? 0) : centre[0] - 2.5;
+    const textAt = align === 'centre' ? centre[0] : align === 'right' ? centre[0] + 2.5 : centre[0] - 2.5;
+    const anchor = align === 'centre' ? 'middle' : align === 'right' ? 'end' : 'start';
+    stack?.draw(paper, edge, base);
+    group.lines.slice().reverse().forEach((line, i) => paper.text('DIM', [textAt, base + lift + i * 3.8], line, style.textHeight, anchor));
   }
-  return unplaced;
+  return { unplaced, crossed };
 }
 
-/** Positions of holes from the lower left corner of a view, as ordinates along the bottom and the left. */
-export function drawOrdinates(paper: Paper, frame: PlacedFrame, holes: HoleData[], cut?: CutMark): string[] {
+/** The box around a basic dimension, the theoretically exact value that a position tolerance is measured from. `at` is the text's baseline start. */
+function basicBox(paper: Paper, at: Vec2, width: number, height: number) {
+  const gap = 0.8;
+  const top = at[1] + 0.72 * height + gap;
+  paper.poly('DIM', [[at[0] - gap, at[1] - gap], [at[0] + width + gap, at[1] - gap], [at[0] + width + gap, top], [at[0] - gap, top]], true);
+}
+
+/** Positions of holes from the lower left corner of a view, as ordinates along the bottom and the left. A basic dimension is boxed. */
+export function drawOrdinates(paper: Paper, frame: PlacedFrame, holes: HoleData[], cut?: CutMark, basic = false): string[] {
   const map = toSheet(frame);
   const notes: string[] = [];
   const [x0, y0, x1, y1] = frame.box;
@@ -289,6 +338,7 @@ export function drawOrdinates(paper: Paper, frame: PlacedFrame, holes: HoleData[
     const source = places.find((item) => Math.abs(item.place[0] - value) < 0.005)!;
     paper.line('DIM', [x, map(source.place)[1] - (source.hole.diameter / 2) * frame.scale], [x, end]);
     paper.text('DIM', [x, end - 1 - height - row * 4], text, height, 'middle');
+    if (basic) basicBox(paper, [x - textWidth(text, height) / 2, end - 1 - height - row * 4], textWidth(text, height), height);
   }
   const down: { to: number }[][] = [[], []];
   for (const value of rows) {
@@ -304,6 +354,7 @@ export function drawOrdinates(paper: Paper, frame: PlacedFrame, holes: HoleData[
     const source = places.find((item) => Math.abs(item.place[1] - value) < 0.005)!;
     paper.line('DIM', [map(source.place)[0] - (source.hole.diameter / 2) * frame.scale, y], [end, y]);
     paper.text('DIM', [end - 1 - row * 10, y - height / 2], text, height, 'end');
+    if (basic) basicBox(paper, [end - 1 - row * 10 - textWidth(text, height), y - height / 2], textWidth(text, height), height);
   }
   // The 0 at the corner is left off when the first position is so near it that the two labels would touch.
   if (columns.length && across.every((list) => list.every((other) => Math.abs(other.to - left) > 6.5))) paper.text('DIM', [left, bottom - 4 - 1 - height], '0', height, 'middle');

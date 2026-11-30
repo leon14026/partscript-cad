@@ -82,6 +82,7 @@ export interface ViewRequest {
   top?: number;
   right?: number;
   bottom?: number;
+  left?: number;
 }
 
 /**
@@ -95,7 +96,7 @@ export function placeViews(requests: ViewRequest[], projection: Projection, size
   const cells = grid.map((request) => ({ request, cell: cellOf(request.view.name, projection) }));
   const columns = [...new Set(cells.map((item) => item.cell[0]))].sort((a, b) => a - b);
   const rows = [...new Set(cells.map((item) => item.cell[1]))].sort((a, b) => a - b);
-  const pads = (item: (typeof cells)[number]) => ({ left: padding.left, right: padding.right + (item.request.right ?? 0), bottom: padding.bottom + (item.request.bottom ?? 0), top: padding.top + (item.request.top ?? 0) });
+  const pads = (item: (typeof cells)[number]) => ({ left: padding.left + (item.request.left ?? 0), right: padding.right + (item.request.right ?? 0), bottom: padding.bottom + (item.request.bottom ?? 0), top: padding.top + (item.request.top ?? 0) });
 
   const attempt = (scale: number) => {
     const columnWidth = columns.map((column) => Math.max(0, ...cells.filter((item) => item.cell[0] === column).map((item) => pads(item).left + (item.request.view.box[2] - item.request.view.box[0]) * scale + pads(item).right)));
