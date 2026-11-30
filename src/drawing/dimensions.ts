@@ -187,6 +187,16 @@ export function calloutRows(groups: CalloutGroup[], stack = 0) {
 
 type Align = 'centre' | 'left' | 'right';
 
+/** A mark that hangs on the end of a callout's first line of text, such as the datum symbol of a hole. */
+export interface CalloutFlag {
+  width: number;
+  /** `x` is the end of the text plus the gap, and `y` is the baseline of that line. */
+  draw(paper: Paper, x: number, y: number): void;
+}
+
+/** The space between the end of a callout's text and the mark that hangs on it. */
+export const flagGap = 1;
+
 /** What goes under a callout's text, such as the feature control frames of the holes: how big it is, and how to draw it from its lower left corner. */
 export interface CalloutStack {
   width: number;
@@ -217,20 +227,20 @@ export interface CutMark {
 export const cutReserve = 9;
 
 /** Leaders and text for the holes of one view, in rows above it, each leader straight up from its hole. */
-export function drawCallouts(paper: Paper, frame: PlacedFrame, groups: CalloutGroup[], cut?: CutMark, stacks?: Map<CalloutGroup, CalloutStack>, across?: { left: number; right: number }): string[] {
+export function drawCallouts(paper: Paper, frame: PlacedFrame, groups: CalloutGroup[], cut?: CutMark, stacks?: Map<CalloutGroup, CalloutStack>, across?: { left: number; right: number }, flags?: Map<CalloutGroup, CalloutFlag>): string[] {
   // Frames centred on their leaders look best, but when that makes a leader cross a frame, hanging them to the left of their leaders often does not.
   const start = paper.entities.length;
-  const first = drawCalloutsIn(paper, frame, groups, cut, stacks, across, ['centre', 'right', 'left']);
-  if (!first.crossed || !stacks?.size) return first.unplaced;
+  const first = drawCalloutsIn(paper, frame, groups, cut, stacks, across, flags, ['centre', 'right', 'left']);
+  if (!first.crossed || !(stacks?.size || flags?.size)) return first.unplaced;
   const keep = paper.entities.splice(start);
-  const second = drawCalloutsIn(paper, frame, groups, cut, stacks, across, ['right', 'centre', 'left']);
+  const second = drawCalloutsIn(paper, frame, groups, cut, stacks, across, flags, ['right', 'centre', 'left']);
   if (second.crossed < first.crossed) return second.unplaced;
   paper.entities.length = start;
   paper.entities.push(...keep);
   return first.unplaced;
 }
 
-function drawCalloutsIn(paper: Paper, frame: PlacedFrame, groups: CalloutGroup[], cut: CutMark | undefined, stacks: Map<CalloutGroup, CalloutStack> | undefined, across: { left: number; right: number } | undefined, order: Align[]): { unplaced: string[]; crossed: number } {
+function drawCalloutsIn(paper: Paper, frame: PlacedFrame, groups: CalloutGroup[], cut: CutMark | undefined, stacks: Map<CalloutGroup, CalloutStack> | undefined, across: { left: number; right: number } | undefined, flags: Map<CalloutGroup, CalloutFlag> | undefined, order: Align[]): { unplaced: string[]; crossed: number } {
   const map = toSheet(frame);
   const tallest = Math.max(0, ...[...(stacks?.values() ?? [])].map((stack) => stack.height));
   const { stride } = calloutRows(groups, tallest);
@@ -246,11 +256,18 @@ function drawCalloutsIn(paper: Paper, frame: PlacedFrame, groups: CalloutGroup[]
     const centre = map(holePlace(frame.name, group.hole));
     const radius = (group.hole.diameter / 2) * frame.scale;
     const stack = stacks?.get(group);
+    const flag = flags?.get(group);
     const width = Math.max(stack?.width ?? 0, ...group.lines.map((line) => textWidth(line, style.textHeight)));
-    // A callout with frames under it is wide, so it may hang to one side of its leader to keep clear of the leaders of the others.
-    const aligns: Align[] = stack ? order : ['centre'];
-    const spanOf = (align: Align) => (align === 'centre' ? { from: centre[0] - width / 2 - 2, to: centre[0] + width / 2 + 2 }
-      : align === 'right' ? { from: centre[0] - width - 2, to: centre[0] + 3 } : { from: centre[0] - 3, to: centre[0] + width + 2 });
+    // The first line is the diameter, and a mark such as the datum symbol hangs on its end: where that is depends on how the text is anchored.
+    const head = textWidth(group.lines[0], style.textHeight);
+    const headEnd = (align: Align) => (align === 'centre' ? centre[0] + head / 2 : align === 'right' ? centre[0] + 2.5 : centre[0] - 2.5 + head);
+    // A callout with frames or a mark on it is wide, so it may hang to one side of its leader to keep clear of the leaders of the others.
+    const aligns: Align[] = stack || flag ? order : ['centre'];
+    const spanOf = (align: Align) => {
+      const span = align === 'centre' ? { from: centre[0] - width / 2 - 2, to: centre[0] + width / 2 + 2 }
+        : align === 'right' ? { from: centre[0] - width - 2, to: centre[0] + 3 } : { from: centre[0] - 3, to: centre[0] + width + 2 };
+      return flag ? { from: span.from, to: Math.max(span.to, headEnd(align) + flagGap + flag.width + 2) } : span;
+    };
     // The lowest row where the text touches no other text, no leader from a row above crosses it, and this leader crosses no text in the
     // rows below. When there is no such row, the leader may cross text, which is untidy but loses no callout.
     const free = (r: number, strict: boolean, span: { from: number; to: number }) => placed.every((other) => (
@@ -281,6 +298,7 @@ function drawCalloutsIn(paper: Paper, frame: PlacedFrame, groups: CalloutGroup[]
       paper.arrow(start, Math.atan2(-Math.SQRT1_2, -Math.SQRT1_2));
       stack?.draw(paper, centre[0] + 9, base);
       group.lines.slice().reverse().forEach((line, i) => paper.text('DIM', [centre[0] + 9, base + lift + i * 3.8], line, style.textHeight, 'start'));
+      flag?.draw(paper, centre[0] + 9 + head + flagGap, base + lift + (group.lines.length - 1) * 3.8);
       continue;
     }
     paper.line('DIM', [centre[0], centre[1] + radius], [centre[0], base - 1]);
@@ -291,6 +309,7 @@ function drawCalloutsIn(paper: Paper, frame: PlacedFrame, groups: CalloutGroup[]
     const anchor = align === 'centre' ? 'middle' : align === 'right' ? 'end' : 'start';
     stack?.draw(paper, edge, base);
     group.lines.slice().reverse().forEach((line, i) => paper.text('DIM', [textAt, base + lift + i * 3.8], line, style.textHeight, anchor));
+    flag?.draw(paper, headEnd(align) + flagGap, base + lift + (group.lines.length - 1) * 3.8);
   }
   return { unplaced, crossed };
 }

@@ -1,6 +1,6 @@
 import { Eye, EyeOff, Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { capabilities, characteristics, characteristicsOf, fitFrame, nextDatumLetter, toleranceText, viewSides } from '../drawing/gdt.ts';
+import { capabilities, characteristics, characteristicsOf, fitFrame, isAxisDatum, nextDatumLetter, toleranceText, viewSides } from '../drawing/gdt.ts';
 import { chooseViews } from '../drawing/layout.ts';
 import type { DatumMark, DrawingOptions, GdtFrame, GdtOptions, GdtStandard, GdtTarget, PartDrawing, PartGdt, ViewName, ViewSide } from '../drawing/types.ts';
 
@@ -53,6 +53,14 @@ export function GdtPanel({ part, options, onOptions }: Props) {
   const views = chooseViews(part).filter((view) => flat.includes(view));
   const holeSizes = [...new Set(part.holes.filter((hole) => !part.imported || hole.diameter > 4).map((hole) => Math.round(hole.diameter * 1000) / 1000))].sort((a, b) => a - b);
   const marked = own.datums.map((datum) => datum.letter);
+  /** How many holes of each diameter the part has. A datum is one feature, so only a size with one hole can carry one. */
+  const holeCounts = new Map<number, number>();
+  for (const hole of part.holes) {
+    if (part.imported && hole.diameter <= 4) continue;
+    const size = Math.round(hole.diameter * 1000) / 1000;
+    holeCounts.set(size, (holeCounts.get(size) ?? 0) + 1);
+  }
+  const soloHoles = holeSizes.filter((size) => holeCounts.get(size) === 1);
 
   /** Save this part's marks. Adding or changing one shows them again, because there would be nothing to see otherwise. */
   const change = (next: PartGdt) => {
@@ -62,17 +70,24 @@ export function GdtPanel({ part, options, onOptions }: Props) {
   const patchFrames = (index: number, frame: GdtFrame) => change({ ...own, frames: own.frames.map((item, i) => (i === index ? frame : item)) });
 
   const addDatum = () => {
-    const open = spots.find(([view, side]) => views.includes(view) && !own.datums.some((datum) => datum.view === view && datum.side === side)) ?? [views[0] ?? 'front', 'bottom' as ViewSide];
+    const open = spots.find(([view, side]) => views.includes(view) && !own.datums.some((datum) => !isAxisDatum(datum) && datum.view === view && datum.side === side)) ?? [views[0] ?? 'front', 'bottom' as ViewSide];
     change({ ...own, datums: [...own.datums, { letter: nextDatumLetter(marked, gdt.standard), view: open[0], side: open[1] }] });
   };
-  const patchDatum = (index: number, patch: Partial<DatumMark>) => {
+  const patchDatum = (index: number, letter: string) => {
     const old = own.datums[index].letter;
-    const datums = own.datums.map((datum, i) => (i === index ? { ...datum, ...patch } : datum));
+    const datums = own.datums.map((datum, i) => (i === index ? { ...datum, letter } : datum));
     // A frame that named the old letter follows the new one.
-    const frames = patch.letter && patch.letter !== old
-      ? own.frames.map((frame) => (frame.datums?.some((ref) => ref.letter === old) ? { ...frame, datums: frame.datums.map((ref) => (ref.letter === old ? { ...ref, letter: patch.letter! } : ref)) } : frame))
+    const frames = letter !== old
+      ? own.frames.map((frame) => (frame.datums?.some((ref) => ref.letter === old) ? { ...frame, datums: frame.datums.map((ref) => (ref.letter === old ? { ...ref, letter } : ref)) } : frame))
       : own.frames;
     change({ datums, frames });
+  };
+  /** A datum moves to a face of a view or to the axis of one hole, and keeps its letter. */
+  const retarget = (index: number, value: string) => {
+    const letter = own.datums[index].letter;
+    const [first, second] = value.split(':');
+    const mark: DatumMark = first === 'hole' ? { letter, hole: Number(second) } : { letter, view: first as ViewName, side: second as ViewSide };
+    change({ ...own, datums: own.datums.map((datum, i) => (i === index ? mark : datum)) });
   };
 
   /** A new frame has no tolerance yet: none is made up, and the sheet says so until one is typed. */
@@ -116,15 +131,23 @@ export function GdtPanel({ part, options, onOptions }: Props) {
       {own.datums.map((datum, index) => (
         <div className="gdt-datum" key={index}>
           <label className="gdt-letter">Letter
-            <select value={datum.letter} onChange={(event) => patchDatum(index, { letter: event.target.value })}>
+            <select value={datum.letter} onChange={(event) => patchDatum(index, event.target.value)}>
               {[...new Set([...letters.filter((letter) => gdt.standard !== 'asme' || !/[IOQ]/.test(letter)), datum.letter])].map((letter) => <option key={letter}>{letter}</option>)}
             </select>
           </label>
           <label>On
-            <select value={`${datum.view}:${datum.side}`} onChange={(event) => { const [view, side] = event.target.value.split(':'); patchDatum(index, { view: view as ViewName, side: side as ViewSide }); }}>
-              {[...new Set([...views.flatMap((view) => viewSides.map((side) => `${view}:${side}`)), `${datum.view}:${datum.side}`])].map((value) => {
-                const [view, side] = value.split(':');
-                return <option key={value} value={value}>{viewLabel[view] ?? view}, {side}{views.includes(view as ViewName) ? '' : ' (not on this sheet)'}</option>;
+            <select value={isAxisDatum(datum) ? `hole:${datum.hole}` : `${datum.view}:${datum.side}`} onChange={(event) => retarget(index, event.target.value)}>
+              {[...new Set([
+                ...views.flatMap((view) => viewSides.map((side) => `${view}:${side}`)),
+                ...soloHoles.map((size) => `hole:${size}`),
+                isAxisDatum(datum) ? `hole:${datum.hole}` : `${datum.view}:${datum.side}`,
+              ])].map((value) => {
+                const [first, second] = value.split(':');
+                if (first === 'hole') {
+                  const count = holeCounts.get(Number(second)) ?? 0;
+                  return <option key={value} value={value}>Axis of the hole Ø{toleranceText(Number(second))}{count === 1 ? '' : count === 0 ? ' (none on this part)' : ` (${count} holes)`}</option>;
+                }
+                return <option key={value} value={value}>{viewLabel[first] ?? first}, {second}{views.includes(first as ViewName) ? '' : ' (not on this sheet)'}</option>;
               })}
             </select>
           </label>

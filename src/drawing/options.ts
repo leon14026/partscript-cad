@@ -1,7 +1,7 @@
 import { sheetSizes } from './layout.ts';
 import { defaultOptions } from './sheet.ts';
 import { characteristicNames, viewSides } from './gdt.ts';
-import type { DatumRef, DrawingOptions, GdtFrame, GdtOptions, GdtTarget, Modifier, PartGdt, Projection, SheetSize, ViewName } from './types.ts';
+import type { DatumMark, DatumRef, DrawingOptions, GdtFrame, GdtOptions, GdtTarget, Modifier, PartGdt, Projection, SheetSize, ViewName } from './types.ts';
 
 /** The longest any title block field can be. The block has room for about this many capitals. */
 export const titleFieldLimit = 40;
@@ -44,11 +44,13 @@ export function readGdt(value: unknown): GdtOptions | undefined {
   for (const [name, entry] of Object.entries(value.parts)) {
     // A part named __proto__ would set the object's prototype instead of a key.
     if (!isRecord(entry) || name === '__proto__') continue;
-    const datums = (Array.isArray(entry.datums) ? entry.datums : []).flatMap((item) => {
+    const datums = (Array.isArray(entry.datums) ? entry.datums : []).flatMap((item): DatumMark[] => {
       if (!isRecord(item) || typeof item.letter !== 'string') return [];
+      const letter = item.letter.slice(0, 2);
+      if (typeof item.hole === 'number' && item.hole > 0 && item.hole < 10_000) return [{ letter, hole: item.hole }];
       const view = flatViews.find((candidate) => candidate === item.view);
       const side = viewSides.find((candidate) => candidate === item.side);
-      return view && side ? [{ letter: item.letter.slice(0, 2), view, side }] : [];
+      return view && side ? [{ letter, view, side }] : [];
     });
     const frames = (Array.isArray(entry.frames) ? entry.frames : []).flatMap((item) => readFrame(item) ?? []);
     parts[name.slice(0, 64)] = { datums, frames };

@@ -136,11 +136,19 @@ export type ViewSide = 'left' | 'right' | 'top' | 'bottom';
 export type Modifier = 'M' | 'L';
 
 /** A datum feature symbol on a face, drawn on one side of one view. */
-export interface DatumMark {
+export interface FaceDatum {
   letter: string;
   view: ViewName;
   side: ViewSide;
 }
+
+/** A datum on the axis of a hole: the symbol hangs on the size callout of the one hole of this diameter. */
+export interface AxisDatum {
+  letter: string;
+  hole: number;
+}
+
+export type DatumMark = FaceDatum | AxisDatum;
 
 export interface DatumRef {
   letter: string;

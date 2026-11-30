@@ -1,8 +1,8 @@
 import { textWidth } from './font.ts';
 import { arrowPoints } from './layers.ts';
-import { Paper, style, type CalloutGroup, type PlacedFrame, toSheet } from './dimensions.ts';
+import { Paper, style, type CalloutFlag, type CalloutGroup, type PlacedFrame, toSheet } from './dimensions.ts';
 import type {
-  DatumMark, Entity, GdtCharacteristic, GdtFrame, GdtStandard, GdtTarget, Modifier, PartGdt, Vec2, ViewName, ViewSide,
+  AxisDatum, DatumMark, Entity, FaceDatum, GdtCharacteristic, GdtFrame, GdtStandard, GdtTarget, Modifier, PartGdt, Vec2, ViewName, ViewSide,
 } from './types.ts';
 
 /**
@@ -177,7 +177,7 @@ export function frameProblem(frame: GdtFrame, standard: GdtStandard, defined: Se
 export function datumProblem(mark: DatumMark, standard: GdtStandard, seen: Set<string>): string | undefined {
   if (!/^[A-Z]{1,2}$/.test(mark.letter)) return 'A datum is named with one or two capital letters.';
   if (standard === 'asme' && /[IOQ]/.test(mark.letter)) return 'ASME Y14.5 does not use I, O or Q for datums, because they read as 1, 0 and a circle.';
-  if (seen.has(mark.letter)) return `Datum ${mark.letter} is marked twice. Each letter names one face.`;
+  if (seen.has(mark.letter)) return `Datum ${mark.letter} is marked twice. Each letter names one feature.`;
   return undefined;
 }
 
@@ -353,6 +353,24 @@ function datumPieces(letter: string, at: Vec2, out: Vec2, stub: number): { touch
   return { touching: touching.entities, body: body.entities };
 }
 
+/** A datum on the axis of a hole is marked on its size callout, not on a face. */
+export const isAxisDatum = (mark: DatumMark): mark is AxisDatum => 'hole' in mark;
+
+/**
+ * The datum feature symbol of a feature of size, hung on the end of its size callout: the triangle's base is the gap after the text, then a
+ * short line and the square with the letter. The square stands a little above the baseline so it clears frames that sit under the text.
+ */
+export function datumFlag(letter: string): CalloutFlag {
+  const stub = 1.5;
+  return {
+    width: triangle.height + stub + frameHeight,
+    draw(paper, x, y) {
+      const pieces = datumPieces(letter, [x, y + frameHeight / 2], [1, 0], stub);
+      paper.entities.push(...pieces.touching, ...pieces.body);
+    },
+  };
+}
+
 /** A frame on a face by a leader that ends in an arrow on the face. */
 function leaderPieces(frame: GdtFrame, at: Vec2, out: Vec2, length: number): { touching: Entity[]; body: Entity[] } {
   const touching = new Paper();
@@ -442,7 +460,7 @@ function* sidePoints(frame: PlacedFrame, side: ViewSide): Generator<Vec2> {
 }
 
 /** Datum feature symbols, shortest line first, along the side. Returns false when there is no room. */
-export function placeDatum(paper: Paper, area: Area, keepOut: Box[], frame: PlacedFrame, mark: DatumMark): boolean {
+export function placeDatum(paper: Paper, area: Area, keepOut: Box[], frame: PlacedFrame, mark: FaceDatum): boolean {
   const out = outward[mark.side];
   function* attempts() {
     for (const stub of [4, 9, 14, 19, 24]) for (const at of sidePoints(frame, mark.side)) yield datumPieces(mark.letter, at, out, stub);
@@ -471,7 +489,10 @@ export function placeFaceFrame(paper: Paper, area: Area, keepOut: Box[], frame: 
 // Planning a part's tolerances against the views its sheet has
 
 export interface GdtPlan {
-  datums: DatumMark[];
+  /** The datums on faces, each drawn on a side of a view. */
+  datums: FaceDatum[];
+  /** The datums on the axis of a hole: the letter that hangs on each callout. */
+  axisDatums: Map<CalloutGroup, string>;
   faceFrames: { frame: GdtFrame; view: ViewName; side: ViewSide }[];
   /** For each hole callout that has frames: its frames, in the order given. */
   holeFrames: Map<CalloutGroup, GdtFrame[]>;
@@ -487,8 +508,10 @@ const flat = (view: ViewName) => view === 'front' || view === 'top' || view === 
  * `groups` holds the hole callouts of each view as the sheet will draw them.
  */
 export function planGdt(gdt: PartGdt, standard: GdtStandard, shown: ViewName[], groups: Map<ViewName, CalloutGroup[]>): GdtPlan {
-  const plan: GdtPlan = { datums: [], faceFrames: [], holeFrames: new Map(), basic: new Set(), notes: [] };
+  const plan: GdtPlan = { datums: [], axisDatums: new Map(), faceFrames: [], holeFrames: new Map(), basic: new Set(), notes: [] };
   const seen = new Set<string>();
+  /** The callouts of the holes of one diameter, in whichever view each is dimensioned. */
+  const calloutsOf = (diameter: number) => [...groups].flatMap(([view, list]) => list.filter((group) => Math.abs(group.hole.diameter - diameter) < 0.005).map((group) => ({ view, group })));
   for (const mark of gdt.datums) {
     const problem = datumProblem(mark, standard, seen);
     if (problem) {
@@ -496,13 +519,24 @@ export function planGdt(gdt: PartGdt, standard: GdtStandard, shown: ViewName[], 
       continue;
     }
     seen.add(mark.letter);
+    if (isAxisDatum(mark)) {
+      const size = `Ø${toleranceText(mark.hole)}`;
+      const matches = calloutsOf(mark.hole);
+      const holes = matches.reduce((sum, match) => sum + match.group.count, 0);
+      if (!matches.length) plan.notes.push(`Datum ${mark.letter} was not drawn, because no hole of ${size} is dimensioned on this sheet.`);
+      else if (holes > 1) plan.notes.push(`Datum ${mark.letter} was not drawn, because ${holes} holes are ${size} and a datum is one feature. Make the hole you mean a different size from the others, or mark a face.`);
+      else if (plan.axisDatums.has(matches[0].group)) plan.notes.push(`Datum ${mark.letter} was not drawn, because datum ${plan.axisDatums.get(matches[0].group)} is already on that hole. A hole carries one datum letter.`);
+      else plan.axisDatums.set(matches[0].group, mark.letter);
+      continue;
+    }
     if (!flat(mark.view) || !shown.includes(mark.view)) {
       plan.notes.push(`Datum ${mark.letter} was not drawn, because the ${mark.view} view is not on this sheet. Put it on the ${shown.filter(flat).join(' or ')} view.`);
       continue;
     }
     plan.datums.push(mark);
   }
-  const defined = new Set(plan.datums.map((mark) => mark.letter));
+  const defined = new Set([...plan.datums.map((mark) => mark.letter), ...plan.axisDatums.values()]);
+  const told = new Set<string>();
   for (const frame of gdt.frames) {
     const problem = frameProblem(frame, standard, defined);
     if (problem) {
@@ -511,7 +545,7 @@ export function planGdt(gdt: PartGdt, standard: GdtStandard, shown: ViewName[], 
     }
     const target: GdtTarget = frame.target;
     if ('hole' in target) {
-      const matches = [...groups].flatMap(([view, list]) => list.filter((group) => Math.abs(group.hole.diameter - target.hole) < 0.005).map((group) => ({ view, group })));
+      const matches = calloutsOf(target.hole);
       if (!matches.length) {
         plan.notes.push(`A frame for ${describeFrame(frame)} was not drawn, because no hole of Ø${toleranceText(target.hole)} is dimensioned on this sheet.`);
         continue;
@@ -519,6 +553,14 @@ export function planGdt(gdt: PartGdt, standard: GdtStandard, shown: ViewName[], 
       for (const { view, group } of matches) {
         plan.holeFrames.set(group, [...(plan.holeFrames.get(group) ?? []), frame]);
         if (frame.characteristic === 'position') plan.basic.add(view);
+      }
+      // The places of the holes are given from a corner of the view, which is not where an axis datum is.
+      if (frame.characteristic === 'position') {
+        for (const ref of frame.datums ?? []) {
+          if (told.has(ref.letter) || ![...plan.axisDatums.values()].includes(ref.letter)) continue;
+          told.add(ref.letter);
+          plan.notes.push(`Datum ${ref.letter} is the axis of a hole, but the places of the holes are still given from the lower left corner of the view, not from datum ${ref.letter}. Dimension them from the datum yourself.`);
+        }
       }
     } else if (!flat(target.view) || !shown.includes(target.view)) {
       plan.notes.push(`A frame for ${describeFrame(frame)} was not drawn, because the ${target.view} view is not on this sheet.`);

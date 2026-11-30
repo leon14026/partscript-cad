@@ -13,6 +13,7 @@ import functools
 import http.server
 import math
 import pathlib
+import re
 import shutil
 import struct
 import sys
@@ -503,6 +504,16 @@ with sync_playwright() as p:
         page.select_option(f'{panel} label:has-text("Standard") select', 'iso')
         if 'ISO 1101' not in sheet():
             problems.append(f'{name}: choosing ISO 1101 should change the note')
+        # A datum can hang on the size callout of one hole, which makes the axis of the hole the datum. A size with four holes is not offered.
+        third = page.locator(f'{panel} .gdt-datum').nth(2).locator('select').nth(1)
+        offered = third.locator('option').evaluate_all('(items) => items.map((item) => item.value)')
+        if 'hole:20' not in offered or any(value.startswith('hole:6') for value in offered):
+            problems.append(f'{name}: only the Ø20 hole, which is one hole, should be offered as a datum: {offered}')
+        third.select_option('hole:20')
+        svg = sheet()
+        if not re.search(r'Ø20 THRU</text>[\s\S]{0,800}?>C</text>', svg):
+            problems.append(f'{name}: datum C should hang on the Ø20 callout')
+        page.screenshot(path=str(shots / f"smoke-{'software-' if args.software else ''}drawing-gdt-axis.png"))
         # Everything is in the draft.
         page.wait_for_selector('.autosave-status:has-text("Draft saved")', timeout=10000)
         page.keyboard.press('Escape')
@@ -511,6 +522,8 @@ with sync_playwright() as p:
         page.click('.app-actions > button.button-drawing')
         svg = sheet()
         kept = page.locator(f'{panel} .gdt-letter select').evaluate_all('(items) => items.map((item) => item.value)')
+        if page.locator(f'{panel} .gdt-datum').nth(2).locator('select').nth(1).input_value() != 'hole:20':
+            problems.append(f'{name}: after a reload datum C should still be on the hole')
         if kept != ['A', 'B', 'C'] or 'Ø0.25' not in svg or 'ISO 1101' not in svg:
             problems.append(f'{name}: after a reload the datums, the frame and the standard should be kept: {kept}')
         # Taking every mark away gives the plain note back.

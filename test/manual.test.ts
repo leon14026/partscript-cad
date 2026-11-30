@@ -202,15 +202,19 @@ test('the geometric tolerances paragraph says what the code does', async () => {
   assert.equal(defaultOptions().gdt, undefined, 'The manual says no tolerances are drawn until you add them.');
   assert.ok(section.includes('`DIMENSIONS IN MM. TOLERANCES NOT SPECIFIED.`'), 'The plain note.');
   // The example plate: a datum, a position frame on its holes and a flatness frame, as the paragraph says they are drawn.
-  const model = await builder.build({ 'a.scad': 'part("plate") { difference() { cube([60, 40, 6]); for (x = [10, 50], y = [10, 30]) translate([x, y, -1]) cylinder(d = 5, h = 8); } }' }, 'a.scad');
+  const model = await builder.build({ 'a.scad': 'part("plate") { difference() { cube([60, 40, 6]); for (x = [10, 50], y = [10, 30]) translate([x, y, -1]) cylinder(d = 5, h = 8); translate([30, 20, -1]) cylinder(d = 12, h = 8); } }' }, 'a.scad');
   const part = builder.draw(model, {}).parts[0];
-  const gdt = { standard: 'asme' as const, parts: { plate: { datums: [{ letter: 'A', view: 'front' as const, side: 'bottom' as const }], frames: [{ characteristic: 'position' as const, tolerance: 0.25, diameter: true, modifier: 'M' as const, datums: [{ letter: 'A' }], target: { hole: 5 } }, { characteristic: 'flatness' as const, tolerance: 0, target: { view: 'front' as const, side: 'top' as const } }] } } };
+  const gdt = { standard: 'asme' as const, parts: { plate: { datums: [{ letter: 'A', view: 'front' as const, side: 'bottom' as const }, { letter: 'B', hole: 12 }], frames: [{ characteristic: 'position' as const, tolerance: 0.25, diameter: true, modifier: 'M' as const, datums: [{ letter: 'A' }], target: { hole: 5 } }, { characteristic: 'flatness' as const, tolerance: 0, target: { view: 'front' as const, side: 'top' as const } }] } } };
   const sheet = buildSheet(part, { ...defaultOptions(), gdt });
   const text = sheet.entities.flatMap((entity) => (entity.kind === 'text' ? [entity.text] : []));
   // The note is wrapped over lines, so look for the part that names the standard.
   assert.ok(text.some((line) => line.includes('GEOMETRIC TOLERANCES PER ASME Y14.5-2018')), `The note names the standard once a tolerance is on the sheet: ${JSON.stringify(text)}`);
   assert.ok(text.includes('Ø0.25') && text.includes('M') && text.includes('A'), `The position frame is drawn: ${JSON.stringify(text)}`);
   assert.ok(sheet.notes.some((note) => /flatness/.test(note) && /more than zero/.test(note)), `A frame with no tolerance is listed and not drawn: ${JSON.stringify(sheet.notes)}`);
+  // The letter of a datum on a hole hangs on that hole's callout, and the sheet says where the places of the holes are measured from.
+  const callout = sheet.entities.findIndex((entity) => entity.kind === 'text' && entity.text === 'Ø12 THRU');
+  assert.ok(callout >= 0 && sheet.entities.slice(callout, callout + 12).some((entity) => entity.kind === 'text' && entity.text === 'B'), 'Datum B hangs on the Ø12 callout.');
+  assert.ok(section.includes('**Axis of the hole Ø20**'), 'The manual names the choice in the dialog.');
   // Hidden brings back the plain sheet and the plain note.
   const hidden = buildSheet(part, { ...defaultOptions(), gdt: { ...gdt, show: false } });
   assert.ok(hidden.entities.flatMap((entity) => (entity.kind === 'text' ? [entity.text] : [])).includes('DIMENSIONS IN MM. TOLERANCES NOT SPECIFIED.'));

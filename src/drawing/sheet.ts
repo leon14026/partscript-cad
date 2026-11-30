@@ -1,9 +1,9 @@
 import { textWidth } from './font.ts';
 import {
   Paper, calloutGroups, calloutRows, circleView, cutReserve, drawCallouts, drawCuttingLine, drawOrdinates, drawOverall, drawTurned, fmt, hatchLines, style, toSheet, viewAxis,
-  type CalloutGroup, type CalloutStack, type CutMark, type PlacedFrame,
+  type CalloutFlag, type CalloutGroup, type CalloutStack, type CutMark, type PlacedFrame,
 } from './dimensions.ts';
-import { gdtNote, placeDatum, placeFaceFrame, planGdt, reserveFor, stackOf, viewBox } from './gdt.ts';
+import { datumFlag, gdtNote, placeDatum, placeFaceFrame, planGdt, reserveFor, stackOf, viewBox } from './gdt.ts';
 import { borderMargin, chooseViews, drawingArea, placeViews, scaleSteps, scaleText, sheetSizes, titleBlock, type ViewRequest } from './layout.ts';
 import type { AssemblyDrawing, DrawingOptions, DrawingResult, HoleData, PartDrawing, Sheet, SheetSize, Vec2, ViewData, ViewName } from './types.ts';
 
@@ -190,6 +190,8 @@ function sheetOf(part: PartDrawing, options: DrawingOptions, context: SheetConte
   if (plan) notes.push(...plan.notes);
   const stacks = new Map<CalloutGroup, CalloutStack>();
   if (plan) for (const [group, list] of plan.holeFrames) stacks.set(group, stackOf(list));
+  const datumFlags = new Map<CalloutGroup, CalloutFlag>();
+  if (plan) for (const [group, letter] of plan.axisDatums) datumFlags.set(group, datumFlag(letter));
   const tallest = (view: ViewName) => Math.max(0, ...(calloutsOf.get(view) ?? []).map((group) => stacks.get(group)?.height ?? 0));
 
   const requests: ViewRequest[] = shown.map((view) => {
@@ -243,7 +245,14 @@ function sheetOf(part: PartDrawing, options: DrawingOptions, context: SheetConte
     if (flags) drawOverall(paper, frame, flags.width, flags.height, { bottom: 17 + (cut && !cut.horizontal ? cutReserve : 0), right: 10 + (cut?.horizontal ? cutReserve : 0) });
     const viewHoles = holesOf.get(view.name) ?? [];
     if (viewHoles.length) {
-      const unplaced = drawCallouts(paper, frame, calloutsOf.get(view.name)!, cut, stacks, plan ? { left: drawingArea(options.size).left + 2, right: drawingArea(options.size).right - 2 } : undefined);
+      const unplaced = drawCallouts(paper, frame, calloutsOf.get(view.name)!, cut, stacks, plan ? { left: drawingArea(options.size).left + 2, right: drawingArea(options.size).right - 2 } : undefined, datumFlags);
+      // A datum that hangs on a callout that was left off the sheet is left off with it.
+      for (const [group, letter] of plan?.axisDatums ?? []) {
+        if (calloutsOf.get(view.name)!.includes(group) && unplaced.includes(group.lines.join(', '))) {
+          notes.push(`Datum ${letter} was on that callout and is not drawn either. Choose a larger sheet.`);
+          trouble++;
+        }
+      }
       if (unplaced.length) notes.push(`${plural(unplaced.length, 'hole callout', 'hole callouts')} did not fit above the ${view.name} view and ${unplaced.length === 1 ? 'is' : 'are'} not drawn: ${unplaced.join('; ')}.`);
       notes.push(...drawOrdinates(paper, frame, viewHoles, cut, plan?.basic.has(view.name)));
     }

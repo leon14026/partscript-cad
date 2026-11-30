@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { OcctKernel } from 'occt-wasm';
 import { Paper } from '../src/drawing/dimensions.ts';
+import { textWidth } from '../src/drawing/font.ts';
 import { boundsOf, capabilities, characteristicsOf, datumProblem, drawFrame, fitFrame, frameProblem, frameWidth, frameHeight, nextDatumLetter, toleranceText } from '../src/drawing/gdt.ts';
 import { readDrawingOptions, readGdt } from '../src/drawing/options.ts';
 import { buildSheet, defaultOptions } from '../src/drawing/sheet.ts';
@@ -347,4 +348,92 @@ test('a part named __proto__ in saved tolerances does not become the prototype o
   const read = readGdt(JSON.parse('{"standard":"asme","parts":{"__proto__":{"datums":[],"frames":[]},"p":{"datums":[],"frames":[]}}}'))!;
   assert.deepEqual(Object.keys(read.parts), ['p']);
   assert.equal(Object.getPrototypeOf(read.parts), Object.prototype);
+});
+
+/** The datum flag of a plate sheet: the square with its letter, found by the 6 mm box that holds the text, and the callout text it hangs on. */
+function flagOf(sheet: Sheet, letter: string, callout: string) {
+  const text = sheet.entities.find((entity) => entity.kind === 'text' && entity.text === callout);
+  assert.ok(text && text.kind === 'text', `The sheet has no ${callout} callout.`);
+  const letters = sheet.entities.flatMap((entity) => (entity.kind === 'text' && entity.text === letter && entity.at[1] > text.at[1] - 2 && entity.at[1] < text.at[1] + 8 && entity.at[0] > text.at[0] ? [entity] : []));
+  assert.equal(letters.length >= 1, true, `No ${letter} beside ${callout}.`);
+  return { text, letter: letters[0] };
+}
+
+test('a datum on the axis of a hole hangs on its size callout: triangle after the text, a 1.5 mm line, then a 6 mm square', () => {
+  // Hand sum for the text: Helvetica Ø 778, 2 and 0 556 each, space 278, T 611, H, R and U 722 each is 4945 thousandths of 3 mm = 14.835 mm.
+  near(textWidth('Ø20 THRU', 3), 14.835);
+  const axis: GdtOptions = { standard: 'asme', parts: { plate: { datums: [{ letter: 'A', view: 'front', side: 'bottom' }, { letter: 'B', hole: 20 }], frames: [] } } };
+  return plateDrawing().then((part) => {
+    const sheet = buildSheet(part, onA3(axis));
+    const { text, letter } = flagOf(sheet, 'B', 'Ø20 THRU');
+    // The text is centred on its leader, so it ends 7.4175 mm to the right of its anchor and the flag starts 1 mm after that.
+    const start = text.at[0] + 14.835 / 2 + 1;
+    const boxes = sheet.entities.flatMap((entity) => (entity.kind === 'poly' && entity.points.length === 4 && Math.abs(entity.points[1][0] - entity.points[0][0] - 6) < 1e-6 && Math.abs(entity.points[2][1] - entity.points[1][1] - 6) < 1e-6 ? [entity] : []));
+    const square = boxes.find((entity) => Math.abs(entity.points[0][0] - (start + 2.6 + 1.5)) < 1e-6);
+    assert.ok(square, `No 6 mm square starts ${2.6 + 1.5} mm after the triangle's base at ${start}: ${JSON.stringify(boxes.map((box) => box.points[0]))}`);
+    // The triangle's base is on the line x = start and its apex 2.6 mm on, at the height of the square's middle.
+    const triangle = sheet.entities.find((entity) => entity.kind === 'poly' && entity.points.length === 3 && Math.abs(entity.points[0][0] - start) < 1e-6);
+    assert.ok(triangle && triangle.kind === 'poly', 'The triangle is missing.');
+    near(triangle.points[2][0], start + 2.6);
+    near(triangle.points[2][1], square.points[0][1] + 3);
+    near(letter.at[0], square.points[0][0] + 3);
+    // The square stands 0 to 6 mm above the first line's baseline, clear of anything under the text.
+    near(square.points[0][1], text.at[1]);
+    assert.deepEqual(sheet.notes, []);
+  });
+});
+
+test('a datum on a hole is refused with the reason when the hole is one of several, is not there, or already has a letter', async () => {
+  const part = await plateDrawing();
+  const notesOf = (datums: GdtOptions['parts'][string]['datums'], frames: GdtOptions['parts'][string]['frames'] = []) => buildSheet(part, onA3({ standard: 'asme', parts: { plate: { datums, frames } } })).notes;
+  assert.match(notesOf([{ letter: 'B', hole: 6 }]).join('\n'), /Datum B was not drawn, because 4 holes are Ø6 and a datum is one feature\. Make the hole you mean a different size from the others, or mark a face\./);
+  assert.match(notesOf([{ letter: 'B', hole: 7 }]).join('\n'), /Datum B was not drawn, because no hole of Ø7 is dimensioned on this sheet\./);
+  assert.match(notesOf([{ letter: 'B', hole: 20 }, { letter: 'C', hole: 20 }]).join('\n'), /Datum C was not drawn, because datum B is already on that hole\. A hole carries one datum letter\./);
+  // A frame that refers to a datum that was refused says so, so no sheet refers to a letter that is not on it.
+  const refused = notesOf([{ letter: 'B', hole: 6 }], [{ characteristic: 'position', tolerance: 0.2, diameter: true, datums: [{ letter: 'B' }], target: { hole: 20 } }]).join('\n');
+  assert.match(refused, /no datum B is marked on this sheet/);
+  // A letter ASME does not use is refused for a hole as it is for a face.
+  assert.match(notesOf([{ letter: 'O', hole: 20 }]).join('\n'), /does not use I, O or Q/);
+});
+
+test('a position frame measured from an axis datum says that the places are still from the corner, once for each datum', async () => {
+  const part = await plateDrawing();
+  const frames: GdtFrame[] = [
+    { characteristic: 'position', tolerance: 0.25, diameter: true, datums: [{ letter: 'A' }, { letter: 'B' }], target: { hole: 6 } },
+    { characteristic: 'position', tolerance: 0.1, diameter: true, datums: [{ letter: 'A' }, { letter: 'B' }], target: { hole: 20 } },
+  ];
+  const sheet = buildSheet(part, onA3({ standard: 'asme', parts: { plate: { datums: [{ letter: 'A', view: 'front', side: 'bottom' }, { letter: 'B', hole: 20 }], frames } } }));
+  assert.equal(sheet.notes.filter((note) => /Datum B is the axis of a hole/.test(note)).length, 1, JSON.stringify(sheet.notes));
+  assert.equal(sheet.notes.some((note) => /Datum A is the axis/.test(note)), false);
+  // With a face for datum B the same frames say nothing of the kind.
+  const faces = buildSheet(part, onA3({ standard: 'asme', parts: { plate: { datums: [{ letter: 'A', view: 'front', side: 'bottom' }, { letter: 'B', view: 'top', side: 'left' }], frames } } }));
+  assert.deepEqual(faces.notes, []);
+});
+
+test('a datum on a callout that has no room is left off with it, and the sheet says so', async () => {
+  // Sixteen holes of sixteen sizes, 1 mm apart in a 40 mm block at 1:1: every callout is about 14 mm wide, so they crowd, only six rows fit above the
+  // view, and the callouts that no row or side can take are left off. The datum is on the eighth hole, Ø0.61, whose callout is one of them.
+  const row = 'part("row") { difference() { cube([40, 12, 4]); for (i = [0 : 15]) translate([4 + i, 6, -1]) cylinder(d = 0.4 + i * 0.03, h = 6); } }';
+  const model = await builder.build({ 'a.scad': row }, 'a.scad');
+  const part = builder.draw(model, {}).parts[0];
+  const sheet = buildSheet(part, onA3({ standard: 'asme', parts: { row: { datums: [{ letter: 'A', hole: 0.61 }], frames: [] } } }));
+  const joined = sheet.notes.join('\n');
+  assert.match(joined, /hole callouts did not fit above the top view and are not drawn: .*Ø0\.61 THRU/, joined);
+  assert.match(joined, /Datum A was on that callout and is not drawn either\. Choose a larger sheet\./, joined);
+});
+
+test('a datum on a hole is read back from a saved project, and one that is not shaped like a hole size is dropped', () => {
+  const read = readGdt({ standard: 'asme', parts: { plate: { datums: [{ letter: 'B', hole: 20 }, { letter: 'C', hole: -3 }, { letter: 'D', hole: 'x' }, { letter: 'E', hole: 20000 }, { letter: 'A', view: 'front', side: 'bottom' }], frames: [] } } })!;
+  assert.deepEqual(read.parts.plate.datums, [{ letter: 'B', hole: 20 }, { letter: 'A', view: 'front', side: 'bottom' }]);
+  const settings = { ...defaultOptions(), gdt: { standard: 'iso' as const, parts: { plate: { datums: [{ letter: 'B', hole: 20 }], frames: [] } } } };
+  assert.deepEqual(readProjectZip(serializeProjectZip({ files: [{ name: 'a.scad', source: 'cube(1);' }], active: 'a.scad', entry: null, drawing: settings })).drawing, settings);
+});
+
+test('an axis datum reaches SVG, PDF and DXF like any other mark', async () => {
+  const part = await plateDrawing();
+  const axis: GdtOptions = { standard: 'asme', parts: { plate: { datums: [{ letter: 'B', hole: 20 }], frames: [] } } };
+  const sheet = buildSheet(part, onA3(axis));
+  assert.match(sheetToSvg(sheet), />B</);
+  assert.ok(sheetsToPdf([sheet], 'plate').length > 1000);
+  assert.match(sheetToDxf(sheet), /\nB\n/);
 });
