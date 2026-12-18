@@ -1,6 +1,6 @@
 # Partscript CAD: build plan
 
-Written 16 November 2026 for whoever continues this project, human or model. It covers fifteen phases (14 and 15, added on 24 November 2026, are optional proposals). Phases 9, 8 and 10 are done (the owner's order of 17 November 2026: 9, then 8, then 10). Phase 8 was tested on the owner's iPhone on 18 November 2026, and Phase 10 is built and checked, and the owner has tested it (the test log in the status notes of 18 November 2026; a GrabCAD assembly is still to try). Phase 11 (collision detection) was added on 18 November 2026 and built the same day, and Phase 12 (drawings) was added then as a proposal and built on 18 November 2026 at the owner's request and pushed (commit `5d0ed3e`; his tests are pending). Phase 13 (Partscript as an MCP server for Claude and ChatGPT) was added the same day as an optional proposal.
+Written 16 November 2026 for whoever continues this project, human or model. Updated 18 December 2026 to cover twenty-two phases (14 and 15, added on 24 November 2026, are optional proposals). Phases 9, 8 and 10 are done (the owner's order of 17 November 2026: 9, then 8, then 10). Phase 8 was tested on the owner's iPhone on 18 November 2026, and Phase 10 is built and checked, and the owner has tested it (the test log in the status notes of 18 November 2026; a GrabCAD assembly is still to try). Phase 11 (collision detection) was added on 18 November 2026 and built the same day, and Phase 12 (drawings) was added then as a proposal and built on 18 November 2026 at the owner's request and pushed (commit `5d0ed3e`; his tests are pending). Phase 13 (Partscript as an MCP server for Claude and ChatGPT) was added the same day as an optional proposal.
 
 1. Any OpenSCAD geometry builds (faceted fallback)
 2. Many parts from one file (inline parts)
@@ -17,10 +17,19 @@ Written 16 November 2026 for whoever continues this project, human or model. It 
 13. Partscript as an MCP server for Claude and ChatGPT (optional, proposed, not started)
 14. Export a part as an Onshape FeatureScript feature, with the shared recipe it needs (optional, proposed, not started)
 15. Export a part as a SolidWorks macro (optional, proposed, not started; needs Phase 14's recipe)
+16. Geometric tolerances on drawings (merged 29 November 2026, owner panel test pending)
+17. Verify a browser structural solver (proposed)
+18. Set up and inspect a single-part study (proposed)
+19. Resolve printed walls, skins and core (proposed)
+20. Calibrate stiffness with a bench fixture (proposed)
+21. Estimate the onset of damage (proposed)
+22. Compare print settings and extend coverage (proposed)
 
 Phases 1 and 2 come first, in that order. After them, phases 3 to 7 are independent and can be done in any order. Each phase ends in a working, tested, releasable site.
 
 ### Status
+
+- **Phases 17–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
 
 - **Phase 1: done (17 November 2026).** Differences from the text below, so later phases read true: `BuiltModel.solids` is now `BuiltModel.entries` (each an exact solid or a faceted mesh, see `CachedSolid` in `build.ts`). `unsupported()` returns a descriptive reason, for example `hull`, `scale` or `cylinder with $fn`. `meshToSolid` in `solid.ts` uses `sew` and `makeSolid` per shell, not `sewAndSolidify` (F18). `summary.ts` holds the sentence about faceted parts. The tests are `test/mesh.test.ts` and `test/faceted.test.ts`.
 - **Phase 2: done (17 November 2026).** `partTag(name)` in `assembly.ts` is the hash. `nodeTag(node)` in `csg.ts` reads a render node's tag. `PartSpec` gained `inline` and `colorGiven`, and `file` is optional. A part wrapped in `translate()` or another operation is an error. The tests are the last six in `test/assembly.test.ts`.
@@ -1342,6 +1351,108 @@ Phase 12 left GD&T out of scope and kept to one rule: nothing about tolerances i
 - [ ] He has drawn his own part with frames and the sheet is right for his shop.
 - [x] (mine, 29 November 2026) Before the merge: `gdt` was `origin/main` (`b4f1f26`) plus `7697066` (the Phase 14 and 15 plan, docs only, never pushed to `main`) and the three Phase 16 commits, so `main` moved by fast-forward with no conflicts. Six models (a part with a counterbore, a plate with holes, a shaft, sixteen crowded holes, a two-part assembly and a hulled part) drawn on ANSI A, on A3 in first angle and with hidden lines on, once with `main`'s `src/` and once with `gdt`'s: the SVG, DXF and PDF hashes of all 18 runs were identical, so a sheet with no tolerances did not change. A trial merge of `phase-14` into `gdt` conflicts in `CLAUDE.md`, `scripts/smoke.py`, `src/App.tsx` and `test/manual.test.ts`.
 - [x] (mine, 29 November 2026) `npm run check`, `npm test` (269 pass), `npm run build`, `python3 scripts/smoke.py` and `python3 scripts/smoke.py --software` pass, with the panel's checks on desktop (add datums and a frame, the tolerance gate, Shown and Hidden, the standard, a reload, remove all) and on the phone (every control 44 px).
+
+## Phases 17–22. Structural analysis of filament prints
+
+Proposed 18 December 2026. All six phases are unstarted. They can proceed independently of the optional integrations in 13–15. Follow section 0 and take them in order. Keep the feature off the normal CAD build path. A failed study must leave the part editable and exportable.
+
+**The question.** A bracket bends too far under a known load. Would another perimeter, more gyroid infill or a different build orientation give the lightest acceptable part? First compare mass and displacement. Add estimates of where damage starts only where tests support them. A first crack, peak load and complete collapse are three different observations.
+
+**Proposed envelope.** One connected part under small, slowly applied loads at room temperature. Begin with one named PLA filament and printer, 20% gyroid, 0.4 mm nozzle, 0.2 mm layers, fixed measured line widths, fixed nozzle temperature, four top and four bottom layers. Vary wall count and build orientation first. Expand by evidence to 15–25% gyroid, 2–5 wall loops, independently 3–6 top and bottom solid layers, alternating rectilinear +45°/−45° in the bed plane, then a separately calibrated PETG profile. Record the actual raster schedule, including the first layer. These are proposed limits, not statements about slicer defaults.
+
+Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large rotations and ultimate collapse out of these phases. No safety certification. Keep ANSYS Workbench and physical testing offline. A user should need neither a licence nor a server to run a supported study.
+
+## Phase 17. Verify a browser structural solver (proposed)
+
+**Deliverable.** A reproducible engineering benchmark behind a development switch. Start with an isotropic solid. Decide whether the existing laptop budget can support a useful mesh before building the dialog.
+
+1. In `src/fea/` isolate a pure numerical module and a cancellable analysis worker. Transfer plain arrays from a snapshot of one built part. Keep OCCT handles in the geometry worker. Use mm, N, MPa and explicit density conversions. Keep the analysis mesh independent of display quality.
+2. Prototype regular eight-node bricks with full integration, a matrix-free stiffness product and preconditioned conjugate gradients on the free degrees of freedom. Check rigid modes and connectivity before solving. Stop on stagnation, invalid material data, timeout or a failed residual check. Never colour a partial solution as converged.
+3. Compare against a conforming tetrahedral reference offline on a bar, slender beam and plate with a hole. Track stiffness bias, boundary stair steps and grid offset sensitivity. A 100 × 40 × 10 mm block has 40,000 cells at 1 mm and 320,000 at 0.5 mm. Record active cells, degrees of freedom, iterations, peak memory, wall time and cancellation latency at three resolutions. Estimate allocations before starting. Respect the 60 s job limit and 4 GB system target. If needed, narrow the supported size or evaluate refinement before selecting a mesher. Review any new dependency and its licence separately.
+4. Save a Workbench Mechanical Static Structural comparison recipe with geometry, material constants, fixtures, total force, mesh refinement and probe locations. Compare reactions, strain energy and displacements at matching locations. Do not tune against a singular peak at a clamp.
+
+**Acceptance** (proposed numerical thresholds)
+
+- [ ] Constant strain patch and rigid motion tests pass. A 100 mm bar, 100 mm² area, E = 2,000 MPa, free lateral contraction and 100 N axial tension gives 1 MPa and 0.05 mm elongation. Check within 1% and reaction imbalance below 0.1% of applied force.
+- [ ] Report three-mesh convergence and compare the beam tip with PL³/(3EI) in the slender limit. Require under 5% displacement difference from the converged reference on the supported fixtures. Record the chosen mesh budget and exclusions.
+- [ ] Cancel, timeout, floating body and over-budget tests leave CAD responsive. If no mesh passes, document the blocker and stop here.
+
+## Phase 18. Set up and inspect a single-part study (proposed)
+
+**User path.** Build a part, choose **Analyse**, pick a fixed face, pick a loaded face, enter a total force vector, solve and inspect displacement and reactions. Start with exact solids and planar face selections. Explain how to proceed when an STL, multiple bodies or unsupported faces are selected.
+
+1. Reuse `src/picking.ts` and the measure tool's face labels. Map face areas to the analysis boundary. Distribute force by tributary area and check the resultant and moment. Reject empty, ambiguous or overlapping selections. Never apply the full force to every node.
+2. Follow `Project.drawing` for a versioned optional study in `src/project.ts`, draft, zip and legacy JSON. Store the part, geometry signature, face references, frame, material, mesh settings and load case. Recheck references after edits. Never trust a face index alone across builds. Discard obsolete worker replies and invalidate old results on any relevant edit.
+3. In the viewport show the fixture, force arrows, undeformed outline, a labelled displacement scale, probe values, reactions and convergence status. Separate the deformation magnification from the reported mm. Keep SCAD syntax unchanged for now.
+
+**Acceptance**
+
+- [ ] A saved study reopens with identical inputs. Older projects still open. Changing a hole invalidates the affected selection. Rebuilding during a solve cannot resurrect its contours.
+- [ ] Refining the mesh preserves the total applied force and moment. Doubling the load doubles displacement. Switching the plot off restores picking, drawings and STEP export.
+- [ ] Update Help, README, manual and browser smoke coverage when exposed. The owner can reproduce the Phase 17 bar from the UI.
+
+## Phase 19. Resolve printed walls, skins and core (proposed)
+
+**Deliverable.** Preview the predicted material regions in a layer cut and compare estimated mass with a named slicer profile before assigning strength.
+
+1. Save the rotation from part coordinates to printer coordinates. Printer Z is the layer normal. Show bed axes and a lay-flat control with in-plane rotation. Keep supports and service loads in the original part frame. Spin the camera independently.
+2. Slice in printer coordinates. Offset external contours and holes for perimeters. Classify upward and downward exposed areas from neighbouring slices, including steps and internal roofs. Extend each solid skin by its own layer count. Assign perimeters first, then the union of solid skins, then sparse core. Merge overlapping solid regions without double counting. Flag unsupported bridges, variable-width gaps and unresolved features.
+3. For three 0.4 mm lines and five/four layers at 0.2 mm, nominal wall/top/bottom thicknesses are 1.2/1.0/0.8 mm. Use actual path spacing when available. Integrate subcell fractions or refine at interfaces. A 1 mm cell cannot resolve a 0.8 mm skin by centre sampling. Check stiffness as well as volume under grid shifts.
+4. Store a local tangent along each perimeter, the in-plane transverse direction and layer normal. Rotate skin axes with each raster. Keep multiple directions at corners and mixed cells through integration points. Record nozzle setpoint, speed, cooling, filament conditioning, printer, slicer version and profile. Keep service temperature separate. Unsupported temperatures receive no guessed correction.
+
+**Acceptance**
+
+- [ ] Compare box, thin rib, through-hole and stepped roof layers against slicer previews. Fractions sum to one inside the part. Solid thin sections have zero sparse core. Rotating the build changes the layers while the force stays fixed.
+- [ ] Compare predicted material volume with sliced extrusion excluding supports and purge, then weigh prints when available. Proposed mass error target is 5%. Record deviations and reject unsupported cases.
+
+## Phase 20. Calibrate stiffness with a bench fixture (proposed)
+
+**Owner decision, 18 December 2026.** Assume ordinary DIY equipment throughout. University equipment may become available later. No phase depends on it. Ask which printer, slicer, filament, scale and displacement measurement are available before freezing the first profile.
+
+**First experiment.** Make a reusable three-point bending jig with two parallel rounded supports and a centred rounded loading nose. Start with a nominal 120 × 20 × 8 mm beam on a 100 mm span. Check fit, local indentation and measurable elastic travel in a pilot before printing a batch. Record actual dimensions, support radii and span. Model the same contact footprints with distributed loads and simple supports, allowing axial sliding. Add and verify this fixture preset against PL³/(48EI) for an ideal slender solid beam. Keep shear and fixture compliance in mind when interpreting a sparse beam.
+
+1. Weigh the hanger and increments. Apply F = total suspended kg × 9.81 N/kg. Use a stable jig, shield, load catch and a preset load limit. Keep hands clear. Stop if the fixture shifts. Stay in the reversible range for stiffness tests.
+2. Mount a phone normal to the side of the beam. Keep a scale in the measurement plane. Track midspan displacement relative to the line between two support markers. Check scale with a known displacement, repeat zero readings and measure jig movement. Use the same settling time per step and record loading and unloading. If drift, slip or pixel uncertainty rivals the differences, report a tie or redesign the measurement.
+3. Begin with two and four walls × flat and on-edge builds × three independently printed specimens = 12 PLA beams at 20%. Keep the same service bending axis and geometry. Randomize print and test order. Save part and slicer revisions, print batch, profile, mass, room temperature, time, raw load and displacement, residual set and photos. Repeated load steps on one beam are not independent specimens.
+4. Compare slopes over a predeclared common linear interval, scatter across prints and predicted versus measured deflection. Use a second span or wall count as a check. Print a new geometry for blind validation. Only expand to 15% and 25%, skin variations and PETG after the pilot resolves meaningful differences. Repeat calibration for each material.
+
+**Material model.** Start with the fewest fitted parameters the measurements can distinguish. Rotate wall and skin stiffness into part coordinates. Use a separate effective stiffness for the porous core. Never multiply by infill twice. A bending slope alone cannot identify nine orthotropic constants or interface strength. Label borrowed constants and sweep their uncertainty. If equally plausible fits reverse a ranking, withhold it.
+
+**Optional offline work.** Use ANSYS Mechanical or an equivalent reference to compare explicitly sliced gyroid cells with the equivalent core. Use periodic geometry, compatible periodic boundary conditions and six independent macroscopic strain cases. Average stress and check energy, symmetry, positive definiteness and cell/mesh convergence. Start at 15/20/25%, reserve 17.5/22.5% to check interpolation. Compare a finite beam with real boundaries and several gyroid offsets. Flag cores with too few repeat cells for the approximation. Keep a versioned table with units, assumptions, source, measured range and withheld cases. Elastic cell calculations do not supply fracture strengths.
+
+**Acceptance**
+
+- [ ] A synthetic load series recovers a known stiffness and rejects insufficient resolution. Publish a blank bench log and one reproducible worked calculation. Preserve the owner's private files outside git.
+- [ ] Freeze the fit before checking an unseen geometry and print batch. Report individual errors, median absolute percentage error and worst underprediction of deflection. Aim for ≤15% median error as a research target. Limit comparisons to supported conditions. If the target is missed, keep the model experimental and document where it fails.
+
+## Phase 21. Estimate the onset of damage (proposed)
+
+**First decide what can be observed.** For fresh specimens in a guarded, load-limited fixture, agree a detectable event before testing. Examples are a visible layer opening on video or an irreversible stiffness change above measured repeatability after unloading. Record each separately. Bracket the event between the last intact and first affected load steps. If the load limit comes first, report only that no event was observed up to that load. Hidden core damage can occur earlier. Do not require destructive testing or infer a breaking load from a stiffness run.
+
+1. Resolve stresses in the local print frame. Check filament tension and compression, across-road tension, positive layer-normal opening and the two interlayer shear directions against independently supported limits. Treat core shear, crushing, skin buckling and wall/core separation as separate mechanisms. An average core stress is not a filament stress. Mark unmeasured modes unknown.
+2. For a supported maximum-stress check, divide each stress magnitude by its matching positive allowable with the correct sign branch. Take the largest ratio. Under proportional linear loading alone, a ratio of 0.65 at 100 N gives 153.85 N for that criterion. Never scale a zero ratio, nonlinear criterion or instability this way. Check sensitivity to mesh size, fixture edges and the averaging length. Suppress singular or unstable predictions.
+3. With only DIY bending data, report measured event intervals and comparative stress locations. Do not convert an observed beam load into a universal material strength. Release a numerical onset estimate only for a validated event, profile, geometry family and load case. If a plausible controlling mode lacks data, suppress an overall failure load and factor of safety. Keep the stiffness tool usable indefinitely.
+4. Freeze the model and evaluation criteria before testing unseen specimens, including a hole or bracket if expanding beyond beams. Report predicted location, observed mode or unknown, error against the observed interval, largest overprediction, sample counts and inconclusive cases. More than 25% median absolute error or any unexplained large overprediction triggers review. Passing a median target alone cannot qualify a profile.
+
+**Acceptance**
+
+- [ ] Test tension/compression sign changes, a 90° build rotation, pure shear, proportional scaling, missing limits and mesh-sensitive hotspots. A missing strength never produces a green pass.
+- [ ] The owner can reproduce an event record or an explicit “no event observed” result with the bench setup. Optional future laboratory tensile, shear and compression tests can unlock additional modes after independent validation.
+
+## Phase 22. Compare print settings and extend coverage (proposed)
+
+**User path.** Fix a load and a maximum displacement, for example 100 N and 1 mm. Compare the current part with one extra wall, a different infill and a rotated build. Show mass, displacement, uncertainty, evidence coverage and reason for exclusions side by side.
+
+- Enumerate supported profiles in a small cancellable queue, one solve at a time. Reuse results only when geometry, selections, load, print frame, profile version and mesh match. Exclude unconverged and unsupported cases. Show indeterminate results when uncertainty crosses the limit. Rank qualifying choices by mass and show ties within measurement resolution.
+- Add PETG and additional densities only through the Phase 20 checks. Vary nozzle temperature separately at controlled speed and cooling, repeat measurements and test a withheld setpoint before interpolating. Service temperature needs a separate study. Do not extrapolate.
+- Optional later experiment: read one documented slicer dialect locally as data only. Check units, extrusion mode, layer heights, feature tags, offsets and alignment to CAD. Compare paths with the Phase 19 approximation around holes, seams and thin ribs. Fail visibly on ambiguous files. No printer control or G-code execution.
+
+**Acceptance**
+
+- [ ] Hand-check a small enumeration with one tie, one infeasible case, one unknown and one failed solve. No qualifying candidate is a valid outcome. Verify that rotation preserves the service load and that cancellation leaves the original study intact.
+- [ ] The owner can explain why a configuration ranked first and see which predictions lack physical evidence. No result implies that a displacement limit guarantees strength.
+
+---
 
 ## Backlog
 
