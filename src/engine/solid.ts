@@ -4,7 +4,7 @@ import { extrudeFlat, regularPrism } from './extrude.ts';
 import { extrusion, isNothing } from './flat.ts';
 import type { AssemblySpec, Matrix } from './assembly.ts';
 import { maxTriangles } from './mesh.ts';
-import { CadError, type PartMesh, type Vec3 } from './protocol.ts';
+import { CadError, type PartMesh, type PartSurface, type Vec3 } from './protocol.ts';
 
 const minLength = 0.0001;
 const maxLength = 1_000_000;
@@ -234,6 +234,27 @@ export function previewSolid(kernel: OcctKernel, shape: ShapeHandle, imported = 
     corners,
     bounds: { min, max },
   };
+}
+
+/**
+ * Triangles of a solid for structural analysis: round faces within 0.02 mm, or finer on a small part. OpenCascade keeps the first mesh of a
+ * shape, so the solid is copied and the copy is meshed. The faces keep the numbers of the preview.
+ */
+export function analysisSurface(kernel: OcctKernel, shape: ShapeHandle): Omit<PartSurface, 'name'> {
+  const mark = kernel.checkpoint();
+  try {
+    const copy = kernel.fromBREPBinary(kernel.toBREPBinary(shape));
+    const { xmin, ymin, zmin, xmax, ymax, zmax } = kernel.getBoundingBox(copy);
+    const { angular } = importedMeshing(kernel.subShapeCount(copy, 'face'));
+    const mesh = kernel.meshShape(copy, { linearDeflection: Math.min(0.02, Math.max(xmax - xmin, ymax - ymin, zmax - zmin) / 1_200), angularDeflection: angular });
+    if (!mesh.triangleCount || mesh.triangleCount > maxTriangles) throw new CadError('The part has too many small faces to analyse. Remove small features such as threads and text first.');
+    const faceOf = new Uint32Array(mesh.triangleCount);
+    const groups = mesh.faceGroups ?? new Int32Array(0);
+    for (let i = 0; i < groups.length; i += 3) faceOf.fill(i / 3, groups[i] / 3, (groups[i] + groups[i + 1]) / 3);
+    return { positions: Float64Array.from(mesh.positions), indices: new Uint32Array(mesh.indices), faceOf };
+  } finally {
+    kernel.releaseSince(mark);
+  }
 }
 
 export function writeStep(kernel: OcctKernel, solid: ShapeHandle) {

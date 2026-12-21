@@ -1,5 +1,5 @@
 import { BookOpen, PencilRuler, Box, Boxes, Braces, Check, ChevronDown, ChevronRight, CircleHelp, CodeXml, Download, Ellipsis, FileBox, FileCode2, FilePlus, FileUp, FolderArchive, FolderOpen, HardDrive, LoaderCircle, Pencil, Pin, Play, Plus, Square, Terminal, TriangleAlert, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { CodeEditor, type EditorControl } from './components/CodeEditor.tsx';
 import { AssetPanel } from './components/AssetPanel.tsx';
 import { Viewport } from './components/Viewport.tsx';
@@ -113,6 +113,9 @@ function sameFiles(a: ProjectFile[], b: ProjectFile[]) {
     ? isAsset(file) && isAsset(b[i]) && file.data === b[i].data
     : file.source === (b[i] as { source: string }).source));
 }
+
+/** The solver benchmark (docs/PLAN.md, Phase 17) loads only with ?fea in the address. */
+const FeaBench = new URLSearchParams(window.location.search).has('fea') ? lazy(() => import('./components/FeaBench.tsx')) : undefined;
 
 export function App() {
   const [engine] = useState(() => new BrowserGeometryEngine());
@@ -247,6 +250,21 @@ export function App() {
       busy.current = true;
       try {
         return await engine.collide(builtRevision, tests);
+      } finally {
+        busy.current = false;
+      }
+    });
+  }
+
+  /** The surface of the one part on screen, for the solver benchmark. */
+  function partSurface() {
+    return query(async () => {
+      if (builtRevision === null || !preview) throw new CadError('Run the code, then analyse the part it builds.');
+      if (preview.assembly.parts.length > 1) throw new CadError('Only one part at a time can be analysed. Open the file of one part and run it.');
+      if (busy.current) throw new CadError('The engine is busy with a build or an export.');
+      busy.current = true;
+      try {
+        return await engine.surface(builtRevision, 0);
       } finally {
         busy.current = false;
       }
@@ -793,6 +811,8 @@ export function App() {
           download(file.data as Uint8Array<ArrayBuffer>, file.name, file.type);
           setNotice({ kind: 'success', text: `Downloaded ${file.name}.` });
         }}/>
+
+      {FeaBench && <Suspense><FeaBench snapshot={partSurface}/></Suspense>}
 
       <dialog className="help-dialog" ref={help} aria-labelledby="help-title">
         <div className="dialog-heading">

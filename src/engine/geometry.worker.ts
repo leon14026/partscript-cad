@@ -103,6 +103,15 @@ scope.onmessage = async ({ data }: MessageEvent<GeometryCommand>) => {
       return;
     }
 
+    if (data.kind === 'surface') {
+      if (!model || model.revision !== revision || !builderPromise) {
+        throw new CadError('Run the current code before analysing it.');
+      }
+      const surface = (await builderPromise).surface(model.built, data.part);
+      scope.postMessage({ kind: 'surface', id, surface } satisfies GeometryReply, [surface.positions.buffer, surface.indices.buffer, surface.faceOf.buffer]);
+      return;
+    }
+
     if (data.kind === 'collide') {
       if (!model || model.revision !== revision || !builderPromise) {
         throw new CadError('Run the current code before checking for collisions.');

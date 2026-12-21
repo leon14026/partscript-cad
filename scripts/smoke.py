@@ -1079,6 +1079,77 @@ with sync_playwright() as p:
     check_manual()
     check_bad_files()
     check_phone()
+
+    def check_fea():
+        # The solver benchmark (docs/PLAN.md, Phase 17) is not on the page unless the address asks for it.
+        name = 'solver benchmark'
+        if page.locator('.fea-bench').count():
+            problems.append(f'{name}: it should not show without ?fea')
+        tab = context.new_page()
+        tab.on('console', lambda m: problems.append(f'{name}: console: {m.text[:300]}') if m.type == 'error' else None)
+        tab.on('pageerror', lambda e: problems.append(f'{name}: page error: {str(e)[:300]}'))
+        tab.goto(url + '?fea')
+        tab.wait_for_selector('.output-message.success', timeout=120000)
+        bench = tab.locator('.fea-bench')
+        status = bench.locator('[role=status]')
+        solve = bench.get_by_role('button', name='Solve', exact=True)
+
+        def run(study, cell):
+            bench.locator('select').select_option(study)
+            bench.locator('input').fill(str(cell))
+            solve.click()
+
+        def finished(study, moved, within):
+            solve.wait_for(timeout=60000)
+            cells = bench.locator('tbody td')
+            value = float(cells.nth(5).inner_text()) if cells.count() else None
+            if value is None or abs(value - moved) > within * abs(moved):
+                problems.append(f'{name}: {study} moved {value}, expected {moved}: {status.inner_text()}')
+
+        run('bar', 2.5)
+        finished('bar', 0.05, 1e-4)
+        # Cancel in the middle of a large solve. The page answers at once, and the next build is not held up.
+        run('plate-bend', 0.5)
+        tab.wait_for_function("/Solving, step [1-9]/.test(document.querySelector('.fea-bench [role=status]').textContent)", timeout=60000)
+        waited = tab.evaluate("""async () => {
+            const started = performance.now();
+            [...document.querySelectorAll('.fea-bench button')].find((b) => b.textContent.includes('Cancel')).click();
+            while (!document.querySelector('.fea-bench [role=status]').textContent.includes('cancelled')) await new Promise((done) => setTimeout(done, 1));
+            return performance.now() - started;
+        }""")
+        if waited > 500 or bench.locator('tbody tr').count():
+            problems.append(f'{name}: cancel took {waited:.0f} ms and left {bench.locator("tbody tr").count()} rows')
+        # A study that fails leaves the part as it was, and the part can be built while another one runs.
+        run('plate-bend', 0.1)
+        solve.wait_for(timeout=20000)
+        if 'would need about' not in status.inner_text():
+            problems.append(f'{name}: a grid over the memory limit should be refused: {status.inner_text()}')
+        run('plate-bend', 0.5)
+        tab.wait_for_function("/Solving/.test(document.querySelector('.fea-bench [role=status]').textContent)", timeout=60000)
+        tab.keyboard.press('Control+Enter')
+        tab.wait_for_selector('.output-message.working', timeout=5000)
+        tab.wait_for_selector('.output-message.success', timeout=20000)
+        if not bench.get_by_role('button', name='Cancel analysis').count():
+            problems.append(f'{name}: the build should finish while the study is still running')
+        else:
+            bench.get_by_role('button', name='Cancel analysis').click()
+        # The part on screen, read from the geometry worker.
+        tab.click('summary[aria-label="Examples"]')
+        tab.once('dialog', lambda dialog: dialog.accept())
+        tab.locator('.examples-popover button', has_text='Mounting plate').click()
+        tab.wait_for_selector('.file-tab:has-text("mounting_plate.scad")', timeout=5000)
+        tab.wait_for_selector('.output-message.success', timeout=60000)
+        run('part', 2)
+        solve.wait_for(timeout=60000)
+        tab.screenshot(path=shots / 'solver-benchmark.png')
+        if not bench.locator('tbody tr').count():
+            problems.append(f'{name}: the part on screen was not solved: {status.inner_text()}')
+        if tab.locator('.button-step:not([disabled])').count() == 0:
+            problems.append(f'{name}: STEP export should still be offered after an analysis')
+        tab.close()
+        print(f'{name}: checked, cancelled in {waited:.0f} ms')
+
+    check_fea()
     browser.close()
 
 server.shutdown()

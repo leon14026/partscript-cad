@@ -3,13 +3,13 @@ import { partTag, readAssembly, singlePart, solvePose, type AssemblySpec, type C
 import { assetFormat, contentHash, stemOf } from './assets.ts';
 import { childrenText, firstColor, flatRounds, hasShapes, needsCheck, parseCsg, taggedParts, unsupported, type CsgNode } from './csg.ts';
 import { flipTriangles, maxTriangles, meshBounds, meshVolume, parseBinaryStl, parseStl, toBinaryStl, toPartMesh } from './mesh.ts';
-import { CadError, type BuildStage, type CollisionAnswer, type CollisionTest, type MeasurePick, type ModelPreview, type PartMesh, type Pose, type ProjectAssets, type ProjectFiles, type StepStructure } from './protocol.ts';
+import { CadError, type BuildStage, type CollisionAnswer, type CollisionTest, type MeasurePick, type ModelPreview, type PartMesh, type PartSurface, type Pose, type ProjectAssets, type ProjectFiles, type StepStructure } from './protocol.ts';
 import { drawPart } from '../drawing/views.ts';
 import { assemblyView } from '../drawing/assembly.ts';
 import type { DrawingResult, PartDrawing } from '../drawing/types.ts';
 import { measure } from './measure.ts';
 import { evaluateScad, inspectProject, renderMesh, type Evaluation, type LibraryFiles, type LibraryLoader, type OpenScadFactory } from './scad.ts';
-import { buildSolid, meshToSolid, previewSolid, writeAssemblyStep } from './solid.ts';
+import { analysisSurface, buildSolid, meshToSolid, previewSolid, writeAssemblyStep } from './solid.ts';
 import { fileSolids, pickBody, pickComponent, readStructure, SelectionError } from './stepTree.ts';
 
 /** Why a part is faceted when its exact build disagreed with OpenSCAD. It reads after "uses". */
@@ -461,6 +461,16 @@ export class ModelBuilder {
     } finally {
       this.#kernel.releaseSince(mark);
     }
+  }
+
+  /** The surface of one part for structural analysis, in the part's own coordinates. The preview mesh is left as it is. */
+  surface(model: BuiltModel, part: number): PartSurface {
+    const entry = model.entries[part];
+    if (!entry) throw new CadError('That part is not in the model. Run the code again.');
+    const name = model.assembly.parts[part].name;
+    if (entry.kind === 'exact') return { name, ...analysisSurface(this.#kernel, entry.shape) };
+    const { positions, indices, faceOf } = entry.mesh;
+    return { name, positions: Float64Array.from(positions), indices: indices.slice(), faceOf: faceOf.slice() };
   }
 
   /**

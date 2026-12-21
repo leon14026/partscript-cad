@@ -18,7 +18,7 @@ Written 16 November 2026 for whoever continues this project, human or model. Upd
 14. Export a part as an Onshape FeatureScript feature, with the shared recipe it needs (optional, proposed, not started)
 15. Export a part as a SolidWorks macro (optional, proposed, not started; needs Phase 14's recipe)
 16. Geometric tolerances on drawings (merged 29 November 2026, owner panel test pending)
-17. Verify a browser structural solver (proposed)
+17. Verify a browser structural solver (built and checked 21 December 2026 on branch `fea/phase-17`, not on `main`; the timing on the owner's laptop is pending)
 18. Set up and inspect a single-part study (proposed)
 19. Resolve printed walls, skins and core (proposed)
 20. Calibrate stiffness with a bench fixture (proposed)
@@ -29,7 +29,8 @@ Phases 1 and 2 come first, in that order. After them, phases 3 to 7 are independ
 
 ### Status
 
-- **Phases 17–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
+- **Phase 17, the structural solver, is built and checked (21 December 2026) on branch `fea/phase-17`, not on `main`.** It passes the plan's thresholds, so Phase 18 can start. Pending: how long it takes on the owner's laptop (`?fea` at the end of the address, then **Run all**). What was built and measured is under Phase 17.
+- **Phases 18–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
 
 - **Phase 1: done (17 November 2026).** Differences from the text below, so later phases read true: `BuiltModel.solids` is now `BuiltModel.entries` (each an exact solid or a faceted mesh, see `CachedSolid` in `build.ts`). `unsupported()` returns a descriptive reason, for example `hull`, `scale` or `cylinder with $fn`. `meshToSolid` in `solid.ts` uses `sew` and `makeSolid` per shell, not `sewAndSolidify` (F18). `summary.ts` holds the sentence about faceted parts. The tests are `test/mesh.test.ts` and `test/faceted.test.ts`.
 - **Phase 2: done (17 November 2026).** `partTag(name)` in `assembly.ts` is the hash. `nodeTag(node)` in `csg.ts` reads a render node's tag. `PartSpec` gained `inline` and `colorGiven`, and `file` is optional. A part wrapped in `translate()` or another operation is an error. The tests are the last six in `test/assembly.test.ts`.
@@ -1354,7 +1355,7 @@ Phase 12 left GD&T out of scope and kept to one rule: nothing about tolerances i
 
 ## Phases 17–22. Structural analysis of filament prints
 
-Proposed 18 December 2026. All six phases are unstarted. They can proceed independently of the optional integrations in 13–15. Follow section 0 and take them in order. Keep the feature off the normal CAD build path. A failed study must leave the part editable and exportable.
+Proposed 18 December 2026. Phase 17 is built, and 18 to 22 are unstarted. They can proceed independently of the optional integrations in 13–15. Follow section 0 and take them in order. Keep the feature off the normal CAD build path. A failed study must leave the part editable and exportable.
 
 **The question.** A bracket bends too far under a known load. Would another perimeter, more gyroid infill or a different build orientation give the lightest acceptable part? First compare mass and displacement. Add estimates of where damage starts only where tests support them. A first crack, peak load and complete collapse are three different observations.
 
@@ -1362,7 +1363,7 @@ Proposed 18 December 2026. All six phases are unstarted. They can proceed indepe
 
 Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large rotations and ultimate collapse out of these phases. No safety certification. Keep ANSYS Workbench and physical testing offline. A user should need neither a licence nor a server to run a supported study.
 
-## Phase 17. Verify a browser structural solver (proposed)
+## Phase 17. Verify a browser structural solver (built and checked 21 December 2026 on branch `fea/phase-17`, not on `main`; the timing on the owner's laptop is pending)
 
 **Deliverable.** A reproducible engineering benchmark behind a development switch. Start with an isotropic solid. Decide whether the existing laptop budget can support a useful mesh before building the dialog.
 
@@ -1373,9 +1374,46 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 
 **Acceptance** (proposed numerical thresholds)
 
-- [ ] Constant strain patch and rigid motion tests pass. A 100 mm bar, 100 mm² area, E = 2,000 MPa, free lateral contraction and 100 N axial tension gives 1 MPa and 0.05 mm elongation. Check within 1% and reaction imbalance below 0.1% of applied force.
-- [ ] Report three-mesh convergence and compare the beam tip with PL³/(3EI) in the slender limit. Require under 5% displacement difference from the converged reference on the supported fixtures. Record the chosen mesh budget and exclusions.
-- [ ] Cancel, timeout, floating body and over-budget tests leave CAD responsive. If no mesh passes, document the blocker and stop here.
+- [x] (mine, 21 December 2026) Constant strain patch and rigid motion tests pass. A 100 mm bar, 100 mm² area, E = 2,000 MPa, free lateral contraction and 100 N axial tension gives 1 MPa and 0.05 mm elongation. Check within 1% and reaction imbalance below 0.1% of applied force. *(Both to six figures, imbalance under 1e-6.)*
+- [x] (mine, 21 December 2026) Report three-mesh convergence and compare the beam tip with PL³/(3EI) in the slender limit. Require under 5% displacement difference from the converged reference on the supported fixtures. Record the chosen mesh budget and exclusions. *(F56 to F59.)*
+- [x] (mine, 21 December 2026) Cancel, timeout, floating body and over-budget tests leave CAD responsive. If no mesh passes, document the blocker and stop here. *(`test/fea.test.ts` and the "solver benchmark" check in `scripts/smoke.py`.)*
+- [ ] The owner opens the page with `?fea` on his laptop, presses **Run all**, and reports the table. The budget below is from a cloud machine.
+- [ ] (optional) The Workbench comparison, `docs/fea/workbench-comparison.md`.
+
+### What is built
+
+- **`src/fea/`**, pure TypeScript with no new dependency. `types.ts` (a `StudyJob` of plain arrays in, a `StudyResult` out), `voxel.ts` (fits a grid of bricks to the part and measures how full each one is), `brick.ts` (the eight-node brick, 2 × 2 × 2 points), `level.ts` (K times u with no matrix stored), `multigrid.ts` (the preconditioner), `boundary.ts` (loads and supports on faces, the rigid motion check), `solve.ts` (conjugate gradients, limits, checks), `fixtures.ts` (the four studies), `fea.worker.ts` and `client.ts`.
+- **A result is only returned when it converged** (residual 1e-8, checked again afresh from the answer) and the forces and moments balance within 0.1%. Anything else is a `CadError` that says what to change: stagnation, time, memory, a surface that is not closed, two bodies, a wall the bricks cannot join, supports that let the part slide or turn, material numbers that make no sense.
+- **Cancel ends the worker**, which stops it at once and frees its memory. The geometry worker is a different one, so the part builds and exports while a study runs.
+- **`ModelBuilder.surface(model, part)`** and the `surface` command give the triangles of one part. An exact part is copied and meshed again within 0.02 mm, because OpenCascade keeps the first mesh of a shape. Faces keep the numbers of the preview.
+- **The development switch** is `?fea` in the address (`src/components/FeaBench.tsx`, its own chunk, not loaded otherwise). It runs the four studies or the one part on screen. It is not in the manual, because it is not a feature yet.
+
+### Differences from the text above (rule 10)
+
+- **Bricks that the surface cuts.** The plan asks for the bias of stair steps. Scaling a cut brick's stiffness by how full it is, the usual shortcut, moves material outward, and a grid shifted by half a brick made the beam 18% too stiff at four bricks through the thickness. A cut brick now keeps the exact volume, centroid and mixed moments of its material at its eight integration points, and the same case is off by 3.3%.
+- **Multigrid, not a plain preconditioner.** With Jacobi the plate needs 697 steps at 1 mm and grows with the mesh. With one multigrid cycle it needs 12 at every size.
+
+### Facts (21 December 2026)
+
+- **F55. References.** CalculiX 2.21, ten-node tetrahedra from Gmsh 5.0, up to 160,000 degrees of freedom (`python3 scripts/fea_reference.py`): beam −1.5975 mm, plate pulled 0.013591 mm, plate bent −0.5162 mm, each extrapolated from its last meshes, which differ by under 0.05%. Both programs are used offline only (GPL), and nothing of them ships.
+- **F56. Convergence and cost**, Chrome on a cloud machine, one thread, multigrid:
+
+  | Study | Brick | Bricks | Unknowns | Steps | Off the reference | Arrays | Time |
+  |---|---|---|---|---|---|---|---|
+  | Bar 100 × 10 × 10 | 2.5 mm | 640 | 3,047 | 6 | 0.00% | under 1 MB | 0.2 s |
+  | Beam 200 × 10 × 10 | 2.5 mm | 1,280 | 6,000 | 12 | −3.42% | 1 MB | 0.2 s |
+  | Beam 200 × 10 × 10 | 1 mm | 20,000 | 72,600 | 12 | −0.58% | 9 MB | 0.7 s |
+  | Plate 100 × 40 × 10, pulled | 2 mm | 4,920 | 18,738 | 10 | −0.41% | 2 MB | 0.6 s |
+  | Plate 100 × 40 × 10, pulled | 1 mm | 39,120 | 133,023 | 11 | −0.10% | 16 MB | 1.3 s |
+  | Plate 100 × 40 × 10, bent | 2 mm | 4,920 | 18,738 | 12 | −2.49% | 2 MB | 0.6 s |
+  | Plate 100 × 40 × 10, bent | 1 mm | 39,120 | 133,023 | 12 | −0.66% | 16 MB | 1.2 s |
+  | Plate 100 × 40 × 10, bent | 0.5 mm | 311,840 | 997,605 | 12 | −0.16% | 118 MB | 6.6 s |
+
+  The whole browser tab, CAD engines included, peaked at 482 MB during this run. A click on Cancel in the middle of the largest solve was answered in 2 ms.
+- **F57. Bricks are too stiff in bending**, so they show too little movement, which is the unsafe side. What counts is bricks through the thickness. The worst of ten grid positions, beam and plate: −9.3% with 3 bricks, −5.4% with 4, −3.6% with 5, −2.5% with 6, −1.4% with 8. With flat faces on the grid: −6.4, −3.7, −2.5, −1.7 and −1.0%.
+- **F58. The chosen budget.** At least **five bricks through the thinnest wall that bends**, 512 MB of arrays, 60 s. A brick size over the memory limit is refused before it is allocated, with a size that fits. So a part of the plate's bulk can have walls down to about 2.5 mm at 0.5 mm bricks. A 2 mm wall in a large part needs smaller bricks than the budget may allow. Phase 18 should warn when a wall has fewer than five.
+- **F59. Not covered:** Poisson's ratio above 0.45 (refused), large movements, contact, and the largest stress at a clamp or a sharp inner corner, which has no converged value. A fixed face that does not lie on a brick boundary holds the nearest layer of nodes, up to half a brick away: with the grid shifted by half a brick along the length, the bar came out 3.6% too long at 2.5 mm. The fixed faces here are the ends of the box, where the grid always fits. Phase 18 has to place the grid on the face that is picked.
+- **F60. Not measured:** the owner's laptop, a phone, and Firefox or Safari.
 
 ## Phase 18. Set up and inspect a single-part study (proposed)
 

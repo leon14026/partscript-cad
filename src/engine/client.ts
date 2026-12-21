@@ -1,12 +1,13 @@
 import { CadError, JOB_TIMEOUT_MS, type BuildStage, type CollisionTest, type GeometryCommand, type GeometryReply, type MeasurePick, type Pose, type ProjectAssets, type ProjectFiles } from './protocol.ts';
 
-type JobResult = Extract<GeometryReply, { kind: 'preview' | 'step' | 'measure' | 'collide' | 'draw' }>;
+type JobResult = Extract<GeometryReply, { kind: 'preview' | 'step' | 'measure' | 'collide' | 'draw' | 'surface' }>;
 type JobCommand =
   | { kind: 'build'; revision: number; files: ProjectFiles; entry: string; assetNames: string[]; newAssets: ProjectAssets }
   | { kind: 'export'; revision: number; pose: Pose }
   | { kind: 'measure'; revision: number; pose: Pose; picks: MeasurePick[] }
   | { kind: 'collide'; revision: number; tests: CollisionTest[] }
-  | { kind: 'draw'; revision: number; pose: Pose };
+  | { kind: 'draw'; revision: number; pose: Pose }
+  | { kind: 'surface'; revision: number; part: number };
 
 interface PendingJob {
   id: number;
@@ -56,6 +57,13 @@ export class BrowserGeometryEngine {
     const reply = await this.#send({ kind: 'draw', revision, pose }, progress);
     if (reply.kind !== 'draw') throw new CadError('The geometry engine returned an unexpected result.');
     return reply.result;
+  }
+
+  /** The surface of one part of the model on screen, for structural analysis. */
+  async surface(revision: number, part: number) {
+    const reply = await this.#send({ kind: 'surface', revision, part }, () => {});
+    if (reply.kind !== 'surface') throw new CadError('The geometry engine returned an unexpected result.');
+    return reply.surface;
   }
 
   cancel(reason = 'Cancelled. Run the current code to build the model again.') {

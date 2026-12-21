@@ -514,3 +514,28 @@ h1, h2, p { margin: 0; }
   .file-actions .drawing-menu-item { display: flex; }
   .drawing-dialog .button { min-height: 44px; }
 }
+
+/* The solver benchmark, a development tool that shows only with ?fea in the address. */
+.fea-bench {
+  position: fixed;
+  z-index: 20;
+  right: 12px;
+  bottom: 44px;
+  width: min(760px, calc(100vw - 24px));
+  max-height: 60dvh;
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #faf9f5;
+  box-shadow: 0 6px 24px rgb(37 50 58 / 18%);
+  font-size: 13px;
+}
+.fea-bench h2 { font-size: 14px; }
+.fea-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; }
+.fea-controls select { max-width: 330px; font: inherit; }
+.fea-controls input { width: 72px; }
+.fea-bench p { color: var(--muted); }
+.fea-bench table { width: 100%; margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.fea-bench th, .fea-bench td { padding: 4px 6px; border-top: 1px solid var(--border); text-align: right; }
+.fea-bench th:first-child, .fea-bench td:first-child { text-align: left; }

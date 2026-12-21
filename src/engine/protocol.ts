@@ -91,6 +91,15 @@ export interface StepStructure {
   unlisted: number;
 }
 
+/** The closed surface of one part in its own coordinates, for structural analysis (src/fea). Finer than the preview, and apart from it. */
+export interface PartSurface {
+  name: string;
+  positions: Float64Array<ArrayBuffer>;
+  indices: Uint32Array<ArrayBuffer>;
+  /** The face each triangle belongs to, numbered as in PartMesh. */
+  faceOf: Uint32Array<ArrayBuffer>;
+}
+
 export interface ModelPreview {
   /** The parts and joints. A single part file is an assembly of one part. */
   assembly: AssemblySpec;
@@ -164,7 +173,8 @@ export type GeometryCommand =
   | { kind: 'export'; id: number; revision: number; pose: Pose }
   | { kind: 'measure'; id: number; revision: number; pose: Pose; picks: MeasurePick[] }
   | { kind: 'collide'; id: number; revision: number; tests: CollisionTest[] }
-  | { kind: 'draw'; id: number; revision: number; pose: Pose };
+  | { kind: 'draw'; id: number; revision: number; pose: Pose }
+  | { kind: 'surface'; id: number; revision: number; part: number };
 
 export type GeometryReply =
   | { kind: 'progress'; id: number; stage: BuildStage }
@@ -173,4 +183,5 @@ export type GeometryReply =
   | { kind: 'measure'; id: number; result: MeasureResult }
   | { kind: 'collide'; id: number; answer: CollisionAnswer }
   | { kind: 'draw'; id: number; result: DrawingResult }
+  | { kind: 'surface'; id: number; surface: PartSurface }
   | { kind: 'error'; id: number; diagnostic: Diagnostic };
