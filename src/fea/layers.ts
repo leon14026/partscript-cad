@@ -56,6 +56,11 @@ export interface Slice {
   /** One of `region` for each square, by rows of y. */
   regions: Uint8Array;
   columns: number;
+  /** How far the middle of each square lies inside the contour, mm. Negative outside, and no more than a little over the walls. */
+  distance: Float32Array;
+  /** Size of a square and where the first one starts, mm in the printer's coordinates. */
+  pixel: number;
+  origin: [number, number];
 }
 
 export interface LayerPlan {
@@ -239,7 +244,7 @@ export function sliceLayers(surface: Surface, profile: PrintProfile, check: Cloc
       if (d <= pixel || d >= wallWidth - pixel) continue;
       if ((d >= here[s - 1] && d >= here[s + 1] && d - Math.min(here[s - 1], here[s + 1]) > 0.7 * pixel) || (d >= here[s - columns] && d >= here[s + columns] && d - Math.min(here[s - columns], here[s + columns]) > 0.7 * pixel)) thin += 2 * d / pixel;
     }
-    each({ z: (l + 0.5) * layer, regions, columns }, l);
+    each({ z: (l + 0.5) * layer, regions, columns, distance: here, pixel, origin }, l);
   }
   // A gap that was filled counts its squares whole, which can take a little more from the core than it had.
   if (squares.core < 0) {
