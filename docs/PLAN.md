@@ -18,7 +18,7 @@ Written 16 November 2026 for whoever continues this project, human or model. Upd
 14. Export a part as an Onshape FeatureScript feature, with the shared recipe it needs (optional, proposed, not started)
 15. Export a part as a SolidWorks macro (optional, proposed, not started; needs Phase 14's recipe)
 16. Geometric tolerances on drawings (merged 29 November 2026, owner panel test pending)
-17. Verify a browser structural solver (built and checked 21 December 2026 on branch `fea/phase-17`, not on `main`; the timing on the owner's laptop is pending)
+17. Verify a browser structural solver (built and checked 21 December 2026 and merged into `main`; the timing on the owner's laptop is pending)
 18. Set up and inspect a single-part study (proposed)
 19. Resolve printed walls, skins and core (proposed)
 20. Calibrate stiffness with a bench fixture (proposed)
@@ -29,7 +29,7 @@ Phases 1 and 2 come first, in that order. After them, phases 3 to 7 are independ
 
 ### Status
 
-- **Phase 17, the structural solver, is built and checked (21 December 2026) on branch `fea/phase-17`, not on `main`.** It passes the plan's thresholds, so Phase 18 can start. Pending: how long it takes on the owner's laptop (`?fea` at the end of the address, then **Run all**). What was built and measured is under Phase 17.
+- **Phase 17, the structural solver, is built and checked (21 December 2026) and merged into `main`.** It passes the plan's thresholds, so Phase 18 can start. Pending: how long it takes on the owner's laptop (`?fea` at the end of the address, then **Run all**). What was built and measured is under Phase 17.
 - **Phases 18–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
 
 - **Phase 1: done (17 November 2026).** Differences from the text below, so later phases read true: `BuiltModel.solids` is now `BuiltModel.entries` (each an exact solid or a faceted mesh, see `CachedSolid` in `build.ts`). `unsupported()` returns a descriptive reason, for example `hull`, `scale` or `cylinder with $fn`. `meshToSolid` in `solid.ts` uses `sew` and `makeSolid` per shell, not `sewAndSolidify` (F18). `summary.ts` holds the sentence about faceted parts. The tests are `test/mesh.test.ts` and `test/faceted.test.ts`.
@@ -1363,7 +1363,7 @@ Proposed 18 December 2026. Phase 17 is built, and 18 to 22 are unstarted. They c
 
 Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large rotations and ultimate collapse out of these phases. No safety certification. Keep ANSYS Workbench and physical testing offline. A user should need neither a licence nor a server to run a supported study.
 
-## Phase 17. Verify a browser structural solver (built and checked 21 December 2026 on branch `fea/phase-17`, not on `main`; the timing on the owner's laptop is pending)
+## Phase 17. Verify a browser structural solver (built and checked 21 December 2026 and merged into `main`; the timing on the owner's laptop is pending)
 
 **Deliverable.** A reproducible engineering benchmark behind a development switch. Start with an isotropic solid. Decide whether the existing laptop budget can support a useful mesh before building the dialog.
 
