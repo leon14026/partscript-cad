@@ -19,7 +19,7 @@ Written 16 November 2026 for whoever continues this project, human or model. Upd
 15. Export a part as a SolidWorks macro (optional, proposed, not started; needs Phase 14's recipe)
 16. Geometric tolerances on drawings (merged 29 November 2026, owner panel test pending)
 17. Verify a browser structural solver (built and checked 21 December 2026 merged into `main` and timed on the owner's laptop)
-18. Set up and inspect a single-part study (built, checked and published 21 December 2026; the owner's test is pending)
+18. Set up and inspect a single-part study (done: published and tested by the owner, 21 December 2026)
 19. Resolve printed walls, skins and core (proposed)
 20. Calibrate stiffness with a bench fixture (proposed)
 21. Estimate the onset of damage (proposed)
@@ -30,7 +30,7 @@ Phases 1 and 2 come first, in that order. After them, phases 3 to 7 are independ
 ### Status
 
 - **Phase 17, the structural solver, is built and checked (21 December 2026) and merged into `main`.** It passes the plan's thresholds, and the owner's laptop solves its largest study in 4.9 s. What was built and measured is under Phase 17.
-- **Phase 18, the Analyse tool, is built, checked and published with the owner's yes (21 December 2026).** Pending: the owner's test of the bar.
+- **Phase 18, the Analyse tool, is built, checked and published with the owner's yes (21 December 2026).** The owner set up the bar on the live site the same day and read 0.05 mm.
 - **Phases 19–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
 
 - **Phase 1: done (17 November 2026).** Differences from the text below, so later phases read true: `BuiltModel.solids` is now `BuiltModel.entries` (each an exact solid or a faceted mesh, see `CachedSolid` in `build.ts`). `unsupported()` returns a descriptive reason, for example `hull`, `scale` or `cylinder with $fn`. `meshToSolid` in `solid.ts` uses `sew` and `makeSolid` per shell, not `sewAndSolidify` (F18). `summary.ts` holds the sentence about faceted parts. The tests are `test/mesh.test.ts` and `test/faceted.test.ts`.
@@ -1416,7 +1416,7 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 - **F59. Not covered:** Poisson's ratio above 0.45 (refused), large movements, contact, and the largest stress at a clamp or a sharp inner corner, which has no converged value. A fixed face that does not lie on a brick boundary holds the nearest layer of nodes, up to half a brick away: with the grid shifted by half a brick along the length, the bar came out 3.6% too long at 2.5 mm. The fixed faces here are the ends of the box, where the grid always fits. Phase 18 has to place the grid on the face that is picked.
 - **F60. The owner's laptop** (Chrome 158 on Windows, 8 threads, 16 GB or more, 21 December 2026) gives the same differences from the reference. The times, in the order of the table: 0.1, 0.1, 0.5, 0.3, 0.8, 0.3, 0.9 and 4.9 s. It is faster than the cloud machine, so the budget of F58 stands. Not measured: a phone, and Firefox or Safari.
 
-## Phase 18. Set up and inspect a single-part study (built, checked and published 21 December 2026; the owner's test is pending)
+## Phase 18. Set up and inspect a single-part study (done: published and tested by the owner, 21 December 2026)
 
 **User path.** Build a part, choose **Analyse**, pick a fixed face, pick a loaded face, enter a total force vector, solve and inspect displacement and reactions. Start with exact solids and planar face selections. Explain how to proceed when an STL, multiple bodies or unsupported faces are selected.
 
@@ -1429,7 +1429,7 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 - [x] (mine, 21 December 2026) A saved study reopens with identical inputs. Older projects still open. Changing a hole invalidates the affected selection. Rebuilding during a solve cannot resurrect its contours.
 - [x] (mine, 21 December 2026) Refining the mesh preserves the total applied force and moment. Doubling the load doubles displacement. Switching the plot off restores picking, drawings and STEP export.
 - [x] (mine, 21 December 2026) Update Help, README, manual and browser smoke coverage when exposed. *(`check_analyse` in `scripts/smoke.py` sets up the Phase 17 bar with the mouse, in both renderers, and reads 0.05 mm.)*
-- [ ] The owner reproduces the Phase 17 bar from the UI (section 11 of the manual, "Try it").
+- [x] (21 December 2026) The owner reproduces the Phase 17 bar from the UI. *(0.05 mm in X, −100 N at the held end, 2,124 bricks, 0.1 s on his laptop. In his short window the numbers were below the edge of the card, so the answer now stays at the top of it.)*
 
 ### What is built
 

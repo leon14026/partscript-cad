@@ -1222,6 +1222,8 @@ with sync_playwright() as p:
         def solved():
             solve.click()
             card.locator('.analyse-results').wait_for(timeout=60000)
+            if 'Moves up to' not in card.locator('header').inner_text():
+                problems.append(f'{name}: the answer should be at the top of the card')
             return card.locator('tbody tr', has_text='Loaded').locator('td').first.inner_text()
 
         if (moved := solved()) != '0.05':
@@ -1236,6 +1238,16 @@ with sync_playwright() as p:
         if picture() == before:
             problems.append(f'{name}: the plot should change the picture')
         tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}analyse.png")
+        # In a short window the numbers are one press away.
+        tab.set_viewport_size({'width': 1366, 'height': 560})
+        card.evaluate('(card) => card.scrollTo(0, 0)')
+        card.locator('.analyse-summary').click()
+        tab.wait_for_timeout(200)
+        box, row = card.bounding_box(), card.locator('tbody tr', has_text='Loaded').bounding_box()
+        if not box['y'] + 60 < row['y'] < box['y'] + box['height'] - row['height']:
+            problems.append(f'{name}: the Loaded row should be in sight after a press on the answer: {box} {row}')
+        tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}analyse-short.png")
+        tab.set_viewport_size({'width': 1366, 'height': 768})
         # The plot off: the same picture as before it, faces can be picked again, and the CAD side is as it was.
         card.get_by_label('Show on the part').uncheck()
         tab.mouse.move(5, 5)

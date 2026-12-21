@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Play, Square, Weight, X } from 'lucide-react';
 import type { ModelPreview, PartSurface, Vec3 } from '../engine/protocol.ts';
 import { CadError } from '../engine/protocol.ts';
@@ -84,6 +84,7 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
   const key = mesh ? studyKey(study) : '';
   const cell = study.cell ?? (mesh ? suggestedCell(mesh) : null);
   const shown = answer && answer.key === key ? answer : null;
+  const results = useRef<HTMLDivElement>(null);
   const live = useRef({ key });
   live.current = { key };
 
@@ -191,6 +192,9 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
       <header>
         <Weight size={14}/><strong>Analyse</strong>
         <button type="button" className="measure-clear" disabled={!saved} onClick={() => onStudy(undefined)}><X size={12}/> Clear</button>
+        {shown && <button type="button" className="analyse-summary" title="Go to the numbers" onClick={() => results.current?.scrollIntoView({ block: 'start' })}>
+          Moves up to {text(shown.result.maxDisplacement)} mm <span>numbers</span>
+        </button>}
       </header>
       <p className="measure-hint">How far one solid part bends under a force. It does not know about layers, walls or infill yet, so a print moves more.</p>
       {single ? <p className="measure-error" role="alert">{single}</p> : <>
@@ -216,7 +220,7 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
           : <button type="button" className="analyse-solve" disabled={!!todo || part < 0 || stale} onClick={() => void solve()}><Play size={12}/> Solve</button>}
         <p className="measure-hint" role="status">{status ?? (stale ? 'The code changed. Run it, then solve.' : todo ?? '')}</p>
         {error && <p className="measure-error" role="alert">{error}</p>}
-        {shown && skin && <Results answer={shown} previous={previous?.key === key ? previous : null} study={study} plotOn={plotOn} onPlot={setPlotOn} auto={auto} magnify={magnify} onMagnify={setMagnify} probe={probe}/>}
+        {shown && skin && <Results answer={shown} previous={previous?.key === key ? previous : null} study={study} plotOn={plotOn} onPlot={setPlotOn} auto={auto} magnify={magnify} onMagnify={setMagnify} probe={probe} top={results}/>}
       </>}
     </section>
   ) : null;
@@ -234,21 +238,20 @@ interface ResultsProps {
   magnify: number | null;
   onMagnify(value: number | null): void;
   probe: SkinHit | null;
+  top: RefObject<HTMLDivElement | null>;
 }
 
-function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, auto, magnify, onMagnify, probe }: ResultsProps) {
+function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, auto, magnify, onMagnify, probe, top }: ResultsProps) {
   const most = result.maxDisplacement;
   const change = previous && 100 * (most / previous.result.maxDisplacement - 1);
-  const top = useRef<HTMLDivElement>(null);
-  // On a small screen the results start below the edge of the card.
+  // In a short window the results start below the edge of the card.
   useEffect(() => {
     // In braces: newer browsers return a promise here, which React would take for a clean-up.
-    top.current?.scrollIntoView({ block: 'nearest' });
-  }, [result]);
+    top.current?.scrollIntoView({ block: 'start' });
+  }, [top, result]);
   const slack = result.supportGap > 0.05 * Math.min(...result.grid.size);
   return (
     <div className="analyse-results" ref={top}>
-      <h3>Moves up to {text(most)} mm</h3>
       <div className="analyse-toggles">
         <label><input type="checkbox" checked={plotOn} onChange={(event) => onPlot(event.currentTarget.checked)}/> Show on the part</label>
         <label>Drawn <select aria-label="How much larger the movement is drawn" value={magnify ?? 'auto'} disabled={!plotOn} onChange={(event) => onMagnify(event.target.value === 'auto' ? null : Number(event.target.value))}>

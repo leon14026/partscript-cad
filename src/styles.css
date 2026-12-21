@@ -230,6 +230,7 @@ h1, h2, p { margin: 0; }
 .parts-popover input { flex: none; accent-color: #e9bf6a; margin: 0; }
 .parts-popover p { margin: 4px 4px 3px; padding-top: 6px; border-top: 1px solid #33434f; color: #8fa2b1; font-size: 10.5px; line-height: 1.4; }
 .view-tool:disabled { opacity: 0.4; cursor: default; }
+.measure-card, .collision-card { color-scheme: dark; scrollbar-width: thin; scrollbar-color: #4a6072 transparent; }
 .measure-card { position: absolute; top: 13px; left: 13px; z-index: 2; width: 264px; max-width: calc(100% - 26px); max-height: calc(100% - 70px); overflow: auto; padding: 4px 8px 8px; background: #202e3af2; border: 1px solid #3b4b59; border-radius: 8px; color: #dce3ea; font: 11.5px var(--mono); }
 .collision-card { position: absolute; top: 54px; right: 13px; z-index: 2; width: 288px; max-width: calc(100% - 26px); max-height: calc(100% - 120px); overflow: auto; padding: 4px 8px 8px; background: #2c2527f2; border: 1px solid #7a4a44; border-radius: 8px; color: #e6dcda; font: 11.5px var(--mono); }
 .collision-card header { display: flex; align-items: center; gap: 6px; padding: 4px 0 6px; color: #f0a99c; }
@@ -301,8 +302,12 @@ h1, h2, p { margin: 0; }
 .analyse-solve:hover:not(:disabled) { background: #fff; }
 .analyse-solve:disabled { opacity: 0.4; }
 .analyse-card [role='status']:empty { display: none; }
-.analyse-results { margin-top: 8px; padding-top: 7px; border-top: 1px solid #33434f; }
-.analyse-results h3 { margin: 0 0 5px; color: #f0f6fa; font: 590 13px var(--sans); }
+.analyse-results { scroll-margin-top: 74px; margin-top: 8px; padding-top: 7px; border-top: 1px solid #33434f; }
+/* The answer stays in sight however far the card is scrolled. */
+.analyse-card header { position: sticky; top: -4px; z-index: 1; flex-wrap: wrap; margin: -4px -8px 0; padding: 8px 8px 6px; background: #202e3a; }
+.analyse-summary { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 27px; padding: 0 8px; border: 1px solid #3c6a92; border-radius: 5px; background: #21405c; color: #f0f6fa; font: 590 13px var(--sans); }
+.analyse-summary:hover { background: #2a4e6e; }
+.analyse-summary span { color: #b6d5f8; font-weight: 400; font-size: 11px; }
 .analyse-toggles { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--sans); }
 .analyse-toggles label { display: flex; align-items: center; gap: 5px; }
 .analyse-scale { margin: 8px 0 0; }
@@ -464,7 +469,8 @@ h1, h2, p { margin: 0; }
   .preview-stage.analysing .canvas-host { width: 100%; height: 46%; margin-left: 0; }
   .analyse-card { top: 46%; right: 0; bottom: 0; left: 0; width: auto; max-width: none; max-height: none; border-width: 1px 0 0; border-radius: 10px 10px 0 0; }
   .preview-stage.analysing .joints { display: none; }
-  .analyse-pick, .analyse-solve, .analyse-face, .analyse-more summary, .analyse-more .analyse-number { min-height: 44px; }
+  .analyse-results { scroll-margin-top: 108px; }
+  .analyse-summary, .analyse-pick, .analyse-solve, .analyse-face, .analyse-more summary, .analyse-more .analyse-number { min-height: 44px; }
   .analyse-remove { width: 44px; height: 44px; }
   .analyse-card select, .analyse-card input[type='number'] { height: 38px; }
   .collision-card { top: auto; bottom: 64px; left: 8px; right: 8px; width: auto; max-width: none; max-height: 42%; }

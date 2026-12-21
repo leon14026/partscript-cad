@@ -668,6 +668,7 @@ Press **Analyse** in the preview toolbar to see how far one part bends under a f
 **Reading the answer.**
 
 - The part is drawn bent, with a scale from still (dark) to the largest movement (light). The thin lines show it before it moved. The movement is drawn larger so that you can see it, and **Drawn** says how many times. The numbers are always the real millimetres.
+- The largest movement stays at the top of the panel. Press it to go to the rest of the numbers.
 - **Loaded** is the average movement of the loaded faces. Click the drawn part to read any other point.
 - **Held** is the force each held face pushes back with. Together they balance the force you gave.
 - Solve again with smaller bricks. The card compares the two answers. When they hardly differ, the bricks are small enough.
