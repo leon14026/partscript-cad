@@ -1,10 +1,11 @@
 import { CadError, type Vec3 } from '../engine/protocol.ts';
-import { checkFaces, checkHeld, faceAverage, isFaceSupport, nodePosition, supportNodes } from './boundary.ts';
+import { checkFaces, checkHeld, faceAverage, isFaceSupport, nodePosition, supportNodes, supportPlanes } from './boundary.ts';
 import { isotropic, strainMatrix } from './brick.ts';
 import { buildLevel, dot, freeTimes, hold, stiffnessTimes, type Level } from './level.ts';
 import { jacobi, multigrid, type Preconditioner } from './multigrid.ts';
+import { movedSkin, movementAt } from './skin.ts';
 import { clock, defaultLimits, type Clock, type FeaProgress, type Material, type Probe, type StudyJob, type StudyResult } from './types.ts';
-import { checkSurface, fillGrid, fitGrid, joinedGroups, surfaceBounds, type Grid } from './voxel.ts';
+import { checkSurface, fillGrid, fitGrid, joinedGroups, surfaceBounds, thinShare, type Grid } from './voxel.ts';
 
 /** The solution stops when |f - K u| is this small a part of |f|, and is refused if a fresh check finds it above `acceptedResidual`. */
 export const tolerance = 1e-8;
@@ -94,32 +95,15 @@ function massOf(volume: number, { density }: Material) {
 const levelBytes = (level: Level) => [level.cellAt, level.corners, level.partOf, level.parts, level.lattice, level.nodeAt, level.blocks, level.held, level.inverse].reduce((sum, a) => sum + a.byteLength, 0);
 
 function readProbe(at: Vec3, grid: Grid, level: Level, cellOf: Int32Array, material: Float64Array, u: Float64Array): Probe {
-  const [nx, ny] = grid.n;
   const p = at.map((v, k) => (v - grid.origin[k]) / grid.h[k]);
-  const index = p.map((v, k) => Math.min(grid.n[k] - 1, Math.max(0, Math.floor(v))));
-  let cell = cellOf[index[0] + nx * (index[1] + ny * index[2])];
-  if (cell < 0) {
-    let nearest = Infinity;
-    level.cellAt.forEach((brick, c) => {
-      const distance = Math.hypot((brick % nx) + 0.5 - p[0], (Math.floor(brick / nx) % ny) + 0.5 - p[1], Math.floor(brick / (nx * ny)) + 0.5 - p[2]);
-      if (distance < nearest) {
-        nearest = distance;
-        cell = c;
-      }
-    });
-  }
-  const brick = level.cellAt[cell];
-  const local = [p[0] - (brick % nx), p[1] - (Math.floor(brick / nx) % ny), p[2] - Math.floor(brick / (nx * ny))].map((v) => Math.min(1, Math.max(0, v)));
-  const displacement: Vec3 = [0, 0, 0];
+  const move = new Float64Array(3);
+  const cell = movementAt(grid, level, cellOf, u, p[0], p[1], p[2], move);
+  const displacement: Vec3 = [move[0], move[1], move[2]];
   const strain = new Float64Array(6);
   const b = strainMatrix(grid.h, 0, 0, 0);
   for (let q = 0; q < 8; q++) {
     const node = level.corners[cell * 8 + q] * 3;
-    const w = (q & 1 ? local[0] : 1 - local[0]) * (q & 2 ? local[1] : 1 - local[1]) * (q & 4 ? local[2] : 1 - local[2]);
-    for (let a = 0; a < 3; a++) {
-      displacement[a] += w * u[node + a];
-      for (let i = 0; i < 6; i++) strain[i] += b[i * 24 + q * 3 + a] * u[node + a];
-    }
+    for (let a = 0; a < 3; a++) for (let i = 0; i < 6; i++) strain[i] += b[i * 24 + q * 3 + a] * u[node + a];
   }
   const stress = [0, 1, 2, 3, 4, 5].map((i) => strain.reduce((sum, e, j) => sum + material[i * 6 + j] * e, 0)) as Probe['stress'];
   return { displacement, stress };
@@ -138,7 +122,7 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
   progress({ stage: 'mesh' });
   const surfaceVolume = checkSurface(surface);
   const bounds = surfaceBounds(surface);
-  const grid = fitGrid(bounds, job.cell, job.shift);
+  const grid = fitGrid(bounds, job.cell, job.shift, supportPlanes(surface, supports));
   const cells = grid.n[0] * grid.n[1] * grid.n[2];
   // The least this grid can need, before the box itself is allocated. The full figure follows once the fill is known.
   const share = Math.min(1, surfaceVolume / (cells * grid.h[0] * grid.h[1] * grid.h[2]));
@@ -170,8 +154,11 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
   const held = new Uint8Array(level.nodes * 3);
   /** Which support holds each degree of freedom: the first one named, so no reaction is counted twice. */
   const holder = new Int16Array(level.nodes * 3).fill(-1);
+  let supportGap = 0;
   supports.forEach((support, s) => {
-    for (const node of supportNodes(support, surface, grid, level, cellOf)) for (let a = 0; a < 3; a++) {
+    const { nodes, gap } = supportNodes(support, surface, grid, level, cellOf);
+    supportGap = Math.max(supportGap, gap);
+    for (const node of nodes) for (let a = 0; a < 3; a++) {
       if (!support.axes[a] || held[node * 3 + a]) continue;
       held[node * 3 + a] = 1;
       holder[node * 3 + a] = s;
@@ -262,7 +249,8 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
     lattice: level.lattice, displacement: Float32Array.from(u),
     surfaceVolume, cellVolume, massGrams: massOf(surfaceVolume, job.material),
     loadedFaces, maxDisplacement, strainEnergy: dot(u, internal) / 2,
-    applied, reactions, forceImbalance, momentImbalance, probes,
+    applied, reactions, forceImbalance, momentImbalance, probes, thinShare: thinShare(fill, grid.n), supportGap,
+    ...(job.skin ? { skin: movedSkin(surface, grid, level, cellOf, u) } : {}),
     iterations, residual, levels: levels.length, estimatedBytes, allocatedBytes,
     milliseconds: { mesh: meshed - began, setup: ready - meshed, solve: solved - ready, total: done - began },
   };

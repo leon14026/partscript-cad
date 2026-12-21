@@ -71,6 +71,7 @@ export async function saveDraft(draft: Project): Promise<void> {
       active: draft.active,
       entry: draft.entry,
       drawing: draft.drawing,
+      study: draft.study,
     }, 'current');
     transaction.oncomplete = () => {
       stored = keep;

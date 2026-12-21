@@ -1,10 +1,12 @@
-import { Box, Boxes, Check, Copy, CornerDownRight, Expand, Eye, EyeOff, Grid3X3, Layers2, Link2, LoaderCircle, Mouse, MoveHorizontal, Pause, Play, Ruler, RotateCcw, RotateCw, ScanSearch, ShieldAlert, ShieldOff, TriangleAlert, X } from 'lucide-react';
+import { Box, Boxes, Check, Copy, CornerDownRight, Expand, Eye, EyeOff, Grid3X3, Layers2, Link2, LoaderCircle, Mouse, MoveHorizontal, Pause, Play, Ruler, RotateCcw, RotateCw, ScanSearch, ShieldAlert, ShieldOff, TriangleAlert, Weight, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clampJoint, followerStates, movingJoints, poseBounds, solvePose, structureOf, type JointSpec } from '../engine/assembly.ts';
 import { loopStates, moveJoint, playStep } from '../engine/kinematics.ts';
-import type { CollisionAnswer, CollisionTest, MeasurePick, MeasureResult, ModelPreview, Pose, Reading } from '../engine/protocol.ts';
+import type { CollisionAnswer, CollisionTest, MeasurePick, MeasureResult, ModelPreview, PartSurface, Pose, Reading } from '../engine/protocol.ts';
 import { partQualities } from '../engine/summary.ts';
 import { CollisionChecker, clearMove, overlapFloor, sweepJoint, type PairHit, type SweepResult } from '../collision.ts';
+import type { Study } from '../fea/study.ts';
+import { useAnalyse } from './Analyse.tsx';
 import type { Hit } from '../picking.ts';
 import { createViewer, type Mark, type ViewAngle } from './viewer.ts';
 
@@ -195,9 +197,13 @@ interface ViewportProps {
   onMeasure(picks: MeasurePick[], pose: Pose): Promise<MeasureResult>;
   /** The exact overlap volume of pairs of parts in poses. Rejects while the engine is busy. */
   onCollide(tests: CollisionTest[]): Promise<CollisionAnswer>;
+  /** The study saved with the project. */
+  study?: Study;
+  onStudy(study: Study | undefined): void;
+  onSurface(part: number): Promise<PartSurface>;
 }
 
-export function Viewport({ model, pose, stale, running, onPose, onResetPose, onMeasure, onCollide }: ViewportProps) {
+export function Viewport({ model, pose, stale, running, onPose, onResetPose, onMeasure, onCollide, study, onStudy, onSurface }: ViewportProps) {
   const canvasHost = useRef<HTMLDivElement>(null);
   const controller = useRef<ReturnType<typeof createViewer> | null>(null);
   const shown = useRef<ModelPreview | undefined>(undefined);
@@ -216,6 +222,10 @@ export function Viewport({ model, pose, stale, running, onPose, onResetPose, onM
   const partsMenu = useRef<HTMLDetailsElement>(null);
   // The Measure tool: what is picked (at most two), what the engine read from them, and why it could not.
   const [measuring, setMeasuring] = useState(false);
+  const [analysing, setAnalysing] = useState(false);
+  const analyse = useAnalyse({ open: analysing, model, saved: study, stale, onStudy, onSurface });
+  const analyseHooks = useRef(analyse);
+  analyseHooks.current = analyse;
   const [picks, setPicks] = useState<Mark[]>([]);
   const [result, setResult] = useState<MeasureResult | null>(null);
   const [measureError, setMeasureError] = useState<string | null>(null);
@@ -453,7 +463,11 @@ export function Viewport({ model, pose, stale, running, onPose, onResetPose, onM
 
   // Measure: the picks are kept in the page, the numbers come from the engine in the pose that is shown.
   useEffect(() => {
-    controller.current?.setMeasure(measuring ? {
+    controller.current?.setMeasure(analysing ? {
+      facesOnly: true,
+      onPick: (hit) => analyseHooks.current.onPick(hit),
+      onSight: (origin, dir) => analyseHooks.current.onSight(origin, dir),
+    } : measuring ? {
       onPick(hit: Hit | undefined) {
         if (!hit) {
           setPicks([]);
@@ -466,7 +480,8 @@ export function Viewport({ model, pose, stale, running, onPose, onResetPose, onM
         });
       },
     } : undefined);
-  }, [measuring]);
+  }, [measuring, analysing]);
+  useEffect(() => controller.current?.setStudy(analyse.view), [analyse.view, model]);
   useEffect(() => controller.current?.setPicks(picks, result?.line), [picks, result]);
   useEffect(() => {
     // Indices belong to one build.
@@ -511,23 +526,26 @@ export function Viewport({ model, pose, stale, running, onPose, onResetPose, onM
     };
     pump();
   }, [picks, pose, model]);
-  // Esc clears the picks, and a second Esc leaves the tool.
+  // Esc clears the picks, and a second Esc leaves the tool. Analyse keeps its picks, so one Esc leaves it.
   useEffect(() => {
-    if (!measuring) return;
+    if (!measuring && !analysing) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (partsMenu.current?.open) return;
       // Esc belongs to a field while someone types in it. A joint slider or a tick box is not typing, so Esc still works there.
       if (event.target instanceof HTMLElement && event.target.closest('textarea, select, [contenteditable="true"], input:not([type="range"], [type="checkbox"], [type="radio"], [type="button"])')) return;
       if (live.current.picks.length) setPicks([]);
-      else setMeasuring(false);
+      else {
+        setMeasuring(false);
+        setAnalysing(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [measuring]);
+  }, [measuring, analysing]);
   // The tool needs a build to read from.
   useEffect(() => {
-    if (!model) setMeasuring(false);
+    if (!model) setMeasuring(false), setAnalysing(false);
   }, [model]);
 
   useEffect(() => {
@@ -602,7 +620,17 @@ export function Viewport({ model, pose, stale, running, onPose, onResetPose, onM
           )}
           <button className="view-tool" type="button" disabled={!model} aria-pressed={measuring} aria-label="Measure"
             title={measuring ? 'Leave Measure (Esc)' : 'Measure: click a face, an edge or a corner. Click two to read the distance and angle between them.'}
-            onClick={() => setMeasuring(!measuring)}><Ruler size={16}/><span>Measure</span></button>
+            onClick={() => {
+              setAnalysing(false);
+              setMeasuring(!measuring);
+            }}><Ruler size={16}/><span>Measure</span></button>
+          <button className="view-tool" type="button" disabled={!model} aria-pressed={analysing} aria-label="Analyse"
+            title={analysing ? 'Leave Analyse (Esc)' : 'Analyse: pick a fixed face and a loaded face, and see how far the part bends'}
+            onClick={() => {
+              setMeasuring(false);
+              setPicks([]);
+              setAnalysing(!analysing);
+            }}><Weight size={16}/><span>Analyse</span></button>
           {model?.isAssembly && partCount > 1 && (
             <button className="view-tool" type="button" aria-pressed={collisionsOn} aria-label="Collision detection"
               title={collisionsOn ? 'Collision detection is on: parts that overlap turn red. Press to turn it off.' : 'Collision detection is off. Press to turn it on.'}
@@ -615,7 +643,7 @@ export function Viewport({ model, pose, stale, running, onPose, onResetPose, onM
           <button className="view-tool" type="button" title="Fit model to view" aria-label="Fit model to view" onClick={() => controller.current?.fit()}><Expand size={16}/></button>
         </div>
       </div>
-      <div className={`preview-stage${measuring ? ' measuring' : ''}`}>
+      <div className={`preview-stage${measuring || analysing ? ' measuring' : ''}${analysing ? ' analysing' : ''}`}>
         <div className="canvas-host" ref={canvasHost} />
         <div className="view-angles" aria-label="View angle">
           {angles.map((item) => (
@@ -653,6 +681,7 @@ export function Viewport({ model, pose, stale, running, onPose, onResetPose, onM
             {measureError && <p className="measure-error" role="alert">{measureError}</p>}
           </section>
         )}
+        {!graphicsFailed && analyse.card}
         {model && !graphicsFailed && collisionsOn && (overlaps.length > 0 || motion || stopNote || tooBig) && (
           <section className="collision-card" aria-label="Collisions">
             <header>

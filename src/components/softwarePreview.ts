@@ -2,10 +2,12 @@ import { Matrix4, type GridHelper, type AxesHelper, type OrthographicCamera } fr
 import type { PartMesh } from '../engine/protocol.ts';
 
 export interface SoftwarePart {
-  mesh: PartMesh;
+  mesh: Pick<PartMesh, 'positions' | 'normals' | 'indices' | 'faceOf' | 'edgeSegments'>;
   /** World transform, including the offset that centres the model. */
   matrix: Matrix4;
   color: [number, number, number];
+  /** Red, green and blue of each vertex, 0 to 255, drawn as they are, without light. For the plot of an analysis. */
+  colors?: Float32Array;
   /** A hidden part is left out of the picture, including its edges and what they would hide. */
   hidden?: boolean;
   /** A colour mixed into the whole part: it collides with another. `amount` is the share of the colour, 0 to 1. */
@@ -16,10 +18,12 @@ export interface SoftwarePart {
   edgeMarks?: { segments: Float32Array; color: [number, number, number] }[];
 }
 
-/** Dots and a line for the measure tool, in the scene's coordinates. They show through the parts. */
+/** Dots and lines for the Measure and Analyse tools, in the scene's coordinates. They show through the parts. */
 export interface SoftwareGuides {
   /** Where surfaces cross, as pairs of points (6 numbers a segment) in the scene's coordinates. */
   crossings?: { points: Float32Array; color: string };
+  /** The fixtures and force arrows of an analysis, in the same form. */
+  marks?: { points: Float32Array; color: string }[];
   dots: { at: [number, number, number]; color: string }[];
   line?: { from: [number, number, number]; to: [number, number, number]; color: string };
 }
@@ -99,7 +103,7 @@ export function createSoftwarePreview(canvas: HTMLCanvasElement) {
   }
 
   function drawTriangles(part: SoftwarePart, points: Float32Array) {
-    const { mesh: model, matrix: world, color: base } = part;
+    const { mesh: model, matrix: world, color: base, colors } = part;
     // A part can be turned by its joints. Turn the lights into its own frame instead of turning every normal.
     const w = world.elements;
     const local = (light: number[]) => [0, 4, 8].map((c) => w[c] * light[0] + w[c + 1] * light[1] + w[c + 2] * light[2]);
@@ -157,9 +161,13 @@ export function createSoftwarePreview(canvas: HTMLCanvasElement) {
           depth[pixel] = z;
           const light = ambient + u * dlB + v * dlC;
           const color = pixel * 4;
-          data[color] = red * light;
-          data[color + 1] = green * light;
-          data[color + 2] = blue * light;
+          if (colors) {
+            for (let k = 0; k < 3; k++) data[color + k] = colors[a + k] + u * (colors[b + k] - colors[a + k]) + v * (colors[c + k] - colors[a + k]);
+          } else {
+            data[color] = red * light;
+            data[color + 1] = green * light;
+            data[color + 2] = blue * light;
+          }
           data[color + 3] = 255;
           if (tint) {
             const mix = tint.amount;
@@ -211,14 +219,14 @@ export function createSoftwarePreview(canvas: HTMLCanvasElement) {
     }
   }
 
-  function drawGuides({ dots, line, crossings }: SoftwareGuides) {
+  function drawGuides({ dots, line, crossings, marks = [] }: SoftwareGuides) {
     const target = context!;
     const screen = (p: [number, number, number]) => project(p, view);
-    if (crossings) {
+    for (const lines of crossings ? [crossings, ...marks] : marks) {
       target.lineWidth = 2;
-      target.strokeStyle = crossings.color;
+      target.strokeStyle = lines.color;
       target.beginPath();
-      const p = crossings.points;
+      const p = lines.points;
       for (let i = 0; i + 5 < p.length; i += 6) {
         const [a, b] = [screen([p[i], p[i + 1], p[i + 2]]), screen([p[i + 3], p[i + 4], p[i + 5]])];
         target.moveTo(a[0], a[1]);

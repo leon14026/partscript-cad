@@ -1,0 +1,240 @@
+import type { ModelPreview, PartMesh, Vec3 } from '../engine/protocol.ts';
+import type { Axes, Material, StudyJob, Support, Surface } from './types.ts';
+
+/**
+ * What a person sets up to analyse one part (docs/PLAN.md, Phase 18). Saved with the project. Everything is in the part's own coordinates,
+ * before `at`, `rot` and the joints, so moving a joint does not change a study.
+ */
+
+/** A flat face and what it looked like when it was picked. Its number alone means nothing after a rebuild. */
+export interface FaceRef {
+  index: number;
+  normal: Vec3;
+  centre: Vec3;
+  /** mm². */
+  area: number;
+}
+
+/** fixed: cannot move. slides: cannot move square to the face, and is free to slide along it. */
+export type Hold = 'fixed' | 'slides';
+
+export interface Study {
+  version: 1;
+  /** The part's name. Empty until a face is picked. */
+  part: string;
+  /** The axes that the faces and the force are given in. Only the part's own for now. */
+  frame: 'part';
+  /** What the part's shape was when the faces were last checked. */
+  geometry: string;
+  held: (FaceRef & { hold: Hold })[];
+  loaded: FaceRef[];
+  /** The total force on the loaded faces, N, along the part's x, y and z. */
+  force: Vec3;
+  material: Material;
+  /** Brick size, mm. Null lets the page choose. */
+  cell: number | null;
+}
+
+/** Round numbers for solid PLA. Not measured on any filament, and the page says so. */
+export const exampleMaterial: Material = { young: 2000, poisson: 0.3, density: 1.24 };
+
+export const newStudy = (): Study => ({ version: 1, part: '', frame: 'part', geometry: '', held: [], loaded: [], force: [0, 0, -10], material: { ...exampleMaterial }, cell: null });
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const finite = (value: unknown, fallback: number, low = -1e9, high = 1e9) => (typeof value === 'number' && value >= low && value <= high ? value : fallback);
+const readPoint = (value: unknown): Vec3 | undefined => (Array.isArray(value) && value.length === 3 && value.every((v) => typeof v === 'number' && Number.isFinite(v)) ? value as Vec3 : undefined);
+
+function readFace(value: unknown): FaceRef | undefined {
+  if (!isRecord(value)) return undefined;
+  const normal = readPoint(value.normal), centre = readPoint(value.centre);
+  if (!normal || !centre || !Number.isInteger(value.index) || (value.index as number) < 0 || typeof value.area !== 'number' || !(value.area > 0) || !Number.isFinite(value.area)) return undefined;
+  return { index: value.index as number, normal, centre, area: value.area };
+}
+
+/** A study from a saved project or a draft. A face that is not shaped like one is left out, and a bad number falls back to its default. */
+export function readStudy(value: unknown): Study | undefined {
+  // A later version may mean something else by the same names, so it is left alone rather than guessed at.
+  if (!isRecord(value) || value.version !== 1 || (value.frame !== undefined && value.frame !== 'part')) return undefined;
+  const fallback = newStudy();
+  const material = isRecord(value.material) ? value.material : {};
+  const list = (items: unknown) => (Array.isArray(items) ? items.slice(0, 50) : []);
+  return {
+    version: 1,
+    part: typeof value.part === 'string' ? value.part.slice(0, 200) : '',
+    frame: 'part',
+    geometry: typeof value.geometry === 'string' ? value.geometry.slice(0, 64) : '',
+    held: list(value.held).flatMap((item) => {
+      const face = readFace(item);
+      return face ? [{ ...face, hold: (item as { hold?: unknown }).hold === 'slides' ? 'slides' as const : 'fixed' as const }] : [];
+    }),
+    loaded: list(value.loaded).flatMap((item) => readFace(item) ?? []),
+    force: readPoint(value.force) ?? fallback.force,
+    material: {
+      young: finite(material.young, fallback.material.young, 1e-6),
+      poisson: finite(material.poisson, fallback.material.poisson, -0.99, 0.499),
+      density: finite(material.density, fallback.material.density, 1e-6),
+    },
+    cell: typeof value.cell === 'number' && value.cell > 0 && Number.isFinite(value.cell) ? value.cell : null,
+  };
+}
+
+const known = new WeakMap<object, string>();
+
+/** A short name for the shape of a mesh. Two builds of the same shape have the same one. */
+export function geometryOf(mesh: Pick<PartMesh, 'positions' | 'indices'>) {
+  const before = known.get(mesh);
+  if (before) return before;
+  let a = 0x811c9dc5, b = 0x9e3779b9;
+  const words = new Uint32Array(mesh.positions.buffer, mesh.positions.byteOffset, mesh.positions.length);
+  for (const word of words) {
+    a = Math.imul(a ^ word, 0x01000193);
+    b = Math.imul(b ^ (word >>> 13) ^ word, 0x85ebca6b);
+  }
+  const name = `${words.length}-${mesh.indices.length}-${(a >>> 0).toString(16)}${(b >>> 0).toString(16)}`;
+  known.set(mesh, name);
+  return name;
+}
+
+/** Reads a face of a mesh, or undefined when it is not flat. */
+export function faceRef(mesh: Pick<PartMesh, 'positions' | 'indices' | 'faceOf'>, index: number): FaceRef | undefined {
+  const { positions: p, indices } = mesh;
+  let area = 0;
+  const sum = [0, 0, 0], centre = [0, 0, 0];
+  const normals: number[][] = [];
+  mesh.faceOf.forEach((face, t) => {
+    if (face !== index) return;
+    const [a, b, c] = [0, 1, 2].map((q) => indices[t * 3 + q] * 3);
+    const u = [0, 1, 2].map((k) => p[b + k] - p[a + k]), v = [0, 1, 2].map((k) => p[c + k] - p[a + k]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]].map((x) => x / 2);
+    const size = Math.hypot(...n);
+    area += size;
+    for (let k = 0; k < 3; k++) {
+      sum[k] += n[k];
+      centre[k] += (size * (p[a + k] + p[b + k] + p[c + k])) / 3;
+    }
+    normals.push([...n, size]);
+  });
+  const length = Math.hypot(...sum);
+  // On a curved face the triangles point different ways, so their areas add up to more than their sum as arrows.
+  if (!(area > 0) || length < area * (1 - 1e-6)) return undefined;
+  const normal = sum.map((v) => v / length) as Vec3;
+  return { index, normal, centre: centre.map((v) => v / area) as Vec3, area };
+}
+
+/** The same face, apart from its number: 0.01 mm, 0.1% of the area and about a tenth of a degree. */
+function sameFace(a: FaceRef, b: FaceRef) {
+  return Math.hypot(...a.centre.map((v, k) => v - b.centre[k])) < 0.01
+    && Math.abs(a.area - b.area) <= 1e-3 * Math.max(a.area, b.area)
+    && a.normal.reduce((sum, v, k) => sum + v * b.normal[k], 0) > 1 - 1e-6;
+}
+
+export interface CheckedStudy {
+  /** The study with the face numbers of this build. Faces that are gone are left out. */
+  study: Study;
+  /** Position in assembly.parts, or -1 when the part is not in the model. */
+  part: number;
+  /** What was lost, for the person to pick again. */
+  lost: string[];
+}
+
+/**
+ * Find the faces of a study in a new build. A face counts as the same when its place, direction and area are, whatever its number. A hole
+ * through a picked face changes its area, so that pick is dropped and the person is told.
+ */
+export function checkStudy(study: Study, model: ModelPreview): CheckedStudy {
+  const { parts } = model.assembly;
+  if (!study.part) return { study, part: -1, lost: [] };
+  let part = parts.findIndex((item) => item.name === study.part);
+  // A project of one part is named after its file, and the file can be renamed.
+  if (part < 0 && parts.length === 1) part = 0;
+  if (part < 0) return { study, part: -1, lost: [`The part "${study.part}" is not in this model. Pick faces on another part, or start again.`] };
+  const mesh = model.meshes[model.partMesh[part]];
+  const geometry = geometryOf(mesh);
+  if (geometry === study.geometry && parts[part].name === study.part) return { study, part, lost: [] };
+
+  let all: FaceRef[] | undefined;
+  const find = <T extends FaceRef>(face: T): T | undefined => {
+    const same = faceRef(mesh, face.index);
+    if (same && sameFace(face, same)) return face;
+    all ??= [...new Set(mesh.faceOf)].flatMap((index) => faceRef(mesh, index) ?? []);
+    const found = all.find((other) => sameFace(face, other));
+    return found && { ...face, index: found.index };
+  };
+  const held = study.held.flatMap((face) => find(face) ?? []), loaded = study.loaded.flatMap((face) => find(face) ?? []);
+  const lost: string[] = [];
+  const say = (gone: number, what: string) => {
+    if (gone) lost.push(gone === 1 ? `A ${what} face changed with the part. Pick it again.` : `${gone} ${what} faces changed with the part. Pick them again.`);
+  };
+  say(study.held.length - held.length, 'fixed');
+  say(study.loaded.length - loaded.length, 'loaded');
+  return { study: { ...study, part: parts[part].name, geometry, held, loaded }, part, lost };
+}
+
+/** Why a part cannot be analysed, in words that say how to go on, or undefined when it can. */
+export function partProblem(mesh: PartMesh): string | undefined {
+  if (mesh.quality === 'faceted') {
+    return mesh.reason === 'an imported STL mesh'
+      ? 'An STL has no true faces to pick. Import the part as STEP, or model it in OpenSCAD.'
+      : `This part is faceted because it uses ${mesh.reason}, so it has no true faces to pick. Build it from shapes that stay exact (section 12 of the manual).`;
+  }
+  if ((mesh.bodies ?? 1) > 1) return `This STEP part holds ${mesh.bodies} separate bodies. Take one of them with part(..., body = 1) and analyse that.`;
+  return undefined;
+}
+
+/** Put a face in a study, or take it out when it is already there. Returns the new study, or why the face cannot be used. */
+export function toggleFace(study: Study, model: ModelPreview, part: number, index: number, role: 'held' | 'loaded'): Study | string {
+  const mesh = model.meshes[model.partMesh[part]];
+  const problem = partProblem(mesh);
+  if (problem) return problem;
+  const { name } = model.assembly.parts[part];
+  const empty = !study.held.length && !study.loaded.length;
+  if (!empty && study.part !== name) return `The faces picked so far are on "${study.part}". One study is about one part. Clear them to analyse "${name}".`;
+  const next: Study = { ...study, part: name, geometry: geometryOf(mesh) };
+  if (study[role].some((face) => face.index === index)) return { ...next, [role]: study[role].filter((face) => face.index !== index) };
+  const other = role === 'held' ? 'loaded' : 'held';
+  if (study[other].some((face) => face.index === index)) return `That face is already ${role === 'held' ? 'loaded' : 'fixed'}. Click it there first to take it out.`;
+  const face = faceRef(mesh, index);
+  if (!face) return 'That face is curved. Pick a flat face.';
+  return role === 'held' ? { ...next, held: [...study.held, { ...face, hold: 'fixed' }] } : { ...next, loaded: [...study.loaded, face] };
+}
+
+/** Bricks for a first look: six through the smallest side of the part, and at most about 250,000 in all. */
+export function suggestedCell(mesh: Pick<PartMesh, 'bounds' | 'volume'>) {
+  const { min, max } = mesh.bounds;
+  const smallest = Math.min(...max.map((v, k) => v - min[k]));
+  return Number(Math.max(smallest / 6, Math.cbrt(mesh.volume / 250_000)).toPrecision(2));
+}
+
+const squareAxis = (normal: Vec3) => normal.findIndex((v) => Math.abs(v) > 1 - 1e-6);
+
+/** What still has to be done before the study can be solved, or undefined. */
+export function studyProblem(study: Study): string | undefined {
+  if (!study.held.length) return 'Pick a face that is fixed.';
+  if (!study.loaded.length) return 'Pick a face that is loaded.';
+  if (study.held.some((face) => face.hold === 'slides' && squareAxis(face.normal) < 0)) return 'A sliding face has to be square to x, y or z. Make it fixed, or turn the part.';
+  if (!study.force.some((v) => v !== 0)) return 'Give a force that is not zero.';
+  return undefined;
+}
+
+export function studyJob(study: Study, surface: Surface, cell: number): StudyJob {
+  return {
+    surface: { positions: surface.positions, indices: surface.indices, faceOf: surface.faceOf },
+    material: study.material, cell, skin: true,
+    supports: study.held.map((face): Support => ({
+      faces: [face.index],
+      axes: face.hold === 'fixed' ? [true, true, true] : [0, 1, 2].map((k) => k === squareAxis(face.normal)) as Axes,
+    })),
+    loads: [{ faces: study.loaded.map((face) => face.index), force: study.force }],
+  };
+}
+
+/** Everything an answer depends on. An answer is only shown while this is still the same. */
+export function studyKey({ part, geometry, held, loaded, force, material }: Study) {
+  return JSON.stringify([part, geometry, held.map((face) => [face.index, face.hold]), loaded.map((face) => face.index), force, material]);
+}
+
+/** Which way a face looks, such as "+X", or "slanted". */
+export function facing({ normal }: FaceRef) {
+  const axis = squareAxis(normal);
+  return axis < 0 ? 'slanted' : `${normal[axis] > 0 ? '+' : '−'}${'XYZ'[axis]}`;
+}

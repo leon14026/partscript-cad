@@ -6,7 +6,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { poseBounds, solvePose, type Matrix } from '../engine/assembly.ts';
 import type { MeasurePickType, ModelPreview, PartMesh, Pose, Vec3 } from '../engine/protocol.ts';
 import { transformPoint } from '../engine/measure.ts';
-import { pickAt, preparePicking, type Hit, type PickPart, type PickView } from '../picking.ts';
+import { directionToLocal, pickAt, preparePicking, toLocal, viewRay, type Hit, type PickPart, type PickView } from '../picking.ts';
 import { createSoftwarePreview, type SoftwareGuides, type SoftwarePart } from './softwarePreview.ts';
 
 const directions = {
@@ -25,13 +25,32 @@ export interface Mark {
 }
 
 export interface MeasureHooks {
+  /** Pick faces only, for Analyse. */
+  facesOnly?: boolean;
   /** A click without a drag. Undefined when the click was over nothing. */
   onPick(hit: Hit | undefined): void;
+  /** A click while a plot is drawn: the line of sight through it, in the coordinates of the part. */
+  onSight?(origin: Vec3, dir: Vec3): void;
+}
+
+/** What Analyse draws on one part. Points are in the part's own coordinates. */
+export interface StudyView {
+  model: ModelPreview;
+  part: number;
+  /** Faces in a colour. Not drawn under a plot. */
+  faces: { index: number; color: string }[];
+  /** Fixtures and arrows: six numbers a line. They show through the part. */
+  lines: { points: Float32Array; color: string }[];
+  /** The moved surface: nine numbers a triangle, and the colour of each corner, 0 to 255. It takes the place of the part, whose edges stay as an outline. */
+  plot?: { positions: Float32Array<ArrayBuffer>; colors: Float32Array<ArrayBuffer> };
+  /** The point that is read. */
+  dot?: Vec3;
 }
 
 // Colours of the marks: the first pick, the second pick, what the pointer is over, and the line between picks.
 // A part that collides is tinted red and the lines where surfaces cross are drawn in yellow.
 const collisionColors = { part: '#ff3b30', line: '#ffe14d' };
+const outlineColor = '#aebfce';
 const markColors = { first: '#ffc933', second: '#4cc9ff', hover: '#ffffff', line: '#f4f7fa' };
 const rgb255 = (hex: string): [number, number, number] => {
   const c = new THREE.Color(hex);
@@ -126,6 +145,8 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
   let hover: Mark | undefined;
   let picked: Mark[] = [];
   let measureLine: [Vec3, Vec3] | undefined;
+  let study: StudyView | undefined;
+  let plotPart: SoftwarePart | undefined;
   let poseMatrices: Matrix[] = [];
   // Collisions: the parts that collide, and the lines where their surfaces cross, in the model's coordinates.
   let collidingParts: ReadonlySet<number> = new Set();
@@ -144,7 +165,7 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
       frameRequest = 0;
       if (lost) return;
       if (renderer) renderer.render(scene, camera);
-      else software?.draw({ camera, parts: softwareParts, grid, axes, edgesVisible, draft, guides: softwareGuides() });
+      else software?.draw({ camera, parts: plotPart ? softwareParts.map((part, i) => (i === study!.part ? { ...plotPart!, hidden: part.hidden } : part)) : softwareParts, grid, axes, edgesVisible, draft, guides: softwareGuides() });
     });
   }
 
@@ -241,6 +262,8 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
     hover = undefined;
     picked = [];
     measureLine = undefined;
+    study = undefined;
+    plotPart = undefined;
     clearOverlay();
     if (!model) {
       radius = 45;
@@ -331,7 +354,8 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
 
   function marksList() {
     const list = picked.map((mark, i) => ({ mark, color: i ? markColors.second : markColors.first, strong: true }));
-    if (hover && !picked.some((mark) => sameMark(mark, hover))) list.push({ mark: hover, color: markColors.hover, strong: false });
+    if (study && !study.plot) for (const { index, color } of study.faces) list.push({ mark: { part: study.part, type: 'face', index }, color, strong: true });
+    if (hover && !list.some(({ mark }) => sameMark(mark, hover))) list.push({ mark: hover, color: markColors.hover, strong: false });
     return list;
   }
 
@@ -341,6 +365,16 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
     for (const item of overlayDisposables) item.dispose();
     overlayDisposables = [];
     fatMaterials = [];
+    showParts();
+  }
+
+  /** The part under a plot is left out of the picture. Its edges are drawn as an outline instead. */
+  function showParts() {
+    partGroups.forEach((group, i) => {
+      const plotted = !!study?.plot && study.part === i;
+      group.children[0].visible = !plotted;
+      partEdges[i].visible = edgesVisible && !plotted;
+    });
   }
 
   let dotTexture: THREE.CanvasTexture | undefined;
@@ -364,6 +398,15 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
     if (!currentModel) return;
     const width = Math.max(1, host.clientWidth);
     const height = Math.max(1, host.clientHeight);
+    const points = (at: Float32Array<ArrayBuffer>, color: string, size: number) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
+      const material = new THREE.PointsMaterial({ color, size, sizeAttenuation: false, depthTest: false, map: dot(), alphaTest: 0.4, transparent: true });
+      overlayDisposables.push(geometry, material);
+      const object = new THREE.Points(geometry, material);
+      object.renderOrder = 4;
+      return object;
+    };
     const fat = (segments: Float32Array, color: string, depthTest: boolean, pixels: number) => {
       const geometry = new LineSegmentsGeometry();
       geometry.setPositions(segments);
@@ -397,15 +440,38 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
       } else if (mark.type === 'edge') {
         object = fat(edgeSegmentsOf(mesh, mark.index), color, true, strong ? 4 : 3);
       } else {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(mesh.corners.subarray(mark.index * 3, mark.index * 3 + 3)), 3));
-        const material = new THREE.PointsMaterial({ color, size: strong ? 13 : 11, sizeAttenuation: false, depthTest: false, map: dot(), alphaTest: 0.4, transparent: true });
-        overlayDisposables.push(geometry, material);
-        object = new THREE.Points(geometry, material);
-        object.renderOrder = 4;
+        object = points(Float32Array.from(mesh.corners.subarray(mark.index * 3, mark.index * 3 + 3)), color, strong ? 13 : 11);
       }
       group.add(object);
       overlay.push(object);
+    }
+    const group = study && partGroups[study.part];
+    if (study && group) {
+      const add = (object: THREE.Object3D) => {
+        group.add(object);
+        overlay.push(object);
+      };
+      for (const { points: segments, color } of study.lines) if (segments.length) add(fat(segments, color, false, 2.5));
+      if (study.plot) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(study.plot.positions, 3));
+        const linear = new Float32Array(study.plot.colors.length);
+        const color = new THREE.Color();
+        for (let i = 0; i < linear.length; i += 3) {
+          color.setRGB(study.plot.colors[i] / 255, study.plot.colors[i + 1] / 255, study.plot.colors[i + 2] / 255, THREE.SRGBColorSpace).toArray(linear, i);
+        }
+        geometry.setAttribute('color', new THREE.BufferAttribute(linear, 3));
+        // No light and no tone mapping, so a colour here is the colour on the scale.
+        const material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+        const lines = new THREE.BufferGeometry();
+        lines.setAttribute('position', new THREE.BufferAttribute(currentModel.meshes[currentModel.partMesh[study.part]].edgeSegments, 3));
+        const lineMaterial = new THREE.LineBasicMaterial({ color: outlineColor });
+        overlayDisposables.push(geometry, material, lines, lineMaterial);
+        add(new THREE.Mesh(geometry, material));
+        add(new THREE.LineSegments(lines, lineMaterial));
+      }
+      if (study.dot) add(points(Float32Array.from(study.dot), markColors.hover, 11));
+      showParts();
     }
     if (measureLine) {
       // In the model's coordinates, so it goes in the group that centres the model.
@@ -426,8 +492,18 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
       if (!part) continue;
       const rgb = rgb255(color);
       if (mark.type === 'face') (part.faceTints ??= []).push({ face: mark.index, color: rgb, amount: strong ? 0.62 : 0.4 });
-      else if (mark.type === 'edge') (part.edgeMarks ??= []).push({ segments: edgeSegmentsOf(part.mesh, mark.index), color: rgb });
+      else if (mark.type === 'edge') (part.edgeMarks ??= []).push({ segments: edgeSegmentsOf(currentModel!.meshes[currentModel!.partMesh[mark.part]], mark.index), color: rgb });
     }
+    const under = study && softwareParts[study.part];
+    plotPart = study?.plot && under ? {
+      mesh: {
+        positions: study.plot.positions, normals: new Float32Array(study.plot.positions.length),
+        indices: Uint32Array.from({ length: study.plot.positions.length / 3 }, (_, i) => i),
+        faceOf: new Uint32Array(study.plot.positions.length / 9), edgeSegments: new Float32Array(0),
+      },
+      matrix: under.matrix, color: under.color, colors: study.plot.colors,
+      edgeMarks: [{ segments: under.mesh.edgeSegments, color: rgb255(outlineColor) }],
+    } : undefined;
   }
 
   function clearCrossings() {
@@ -465,18 +541,29 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
 
   function softwareGuides(): SoftwareGuides | undefined {
     const crossings = software && crossingLines?.length ? crossingLines : undefined;
-    if (!software || !currentModel || (!picked.length && !hover && !measureLine && !crossings)) return undefined;
+    if (!software || !currentModel || (!picked.length && !hover && !measureLine && !crossings && !study)) return undefined;
     const o = objects.position;
     const scene = (p: Vec3): [number, number, number] => [p[0] + o.x, p[1] + o.y, p[2] + o.z];
     const dots: SoftwareGuides['dots'] = [];
     for (const { mark, color } of marksList()) {
       const part = softwareParts[mark.part];
       if (mark.type !== 'vertex' || !part || !poseMatrices[mark.part]) continue;
-      dots.push({ at: scene(transformPoint(poseMatrices[mark.part], part.mesh.corners, mark.index * 3)), color });
+      dots.push({ at: scene(transformPoint(poseMatrices[mark.part], currentModel.meshes[currentModel.partMesh[mark.part]].corners, mark.index * 3)), color });
+    }
+    const marks: NonNullable<SoftwareGuides['marks']> = [];
+    const placed = study && poseMatrices[study.part];
+    if (study && placed) {
+      for (const { points, color } of study.lines) {
+        const moved = new Float32Array(points.length);
+        for (let i = 0; i < points.length; i += 3) moved.set(scene(transformPoint(placed, points, i)), i);
+        marks.push({ points: moved, color });
+      }
+      if (study.dot) dots.push({ at: scene(transformPoint(placed, study.dot, 0)), color: markColors.hover });
     }
     const points = crossings && Float32Array.from(crossings, (value, k) => value + [o.x, o.y, o.z][k % 3]);
     return {
       dots,
+      marks,
       line: measureLine && { from: scene(measureLine[0]), to: scene(measureLine[1]), color: markColors.line },
       crossings: points && { points, color: collisionColors.line },
     };
@@ -489,7 +576,7 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
   }
 
   function hitAt(x: number, y: number) {
-    return currentModel ? pickAt(pickParts(), pickView(), x, y) : undefined;
+    return currentModel ? pickAt(pickParts(), pickView(), x, y, measureHooks?.facesOnly) : undefined;
   }
 
   const pointerAt = (event: PointerEvent): [number, number] => {
@@ -503,7 +590,7 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
   const down = new Set<number>();
   let gesture = false;
   const onHover = (event: PointerEvent) => {
-    if (!measureHooks || event.buttons) return;
+    if (!measureHooks || event.buttons || study?.plot) return;
     hoverPoint = pointerAt(event);
     if (hoverFrame) return;
     hoverFrame = requestAnimationFrame(() => {
@@ -535,6 +622,12 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
     if (!down.size) gesture = false;
     // A drag orbits and two fingers zoom. Only a click or a tap that stayed put picks.
     if (!measureHooks || multi || !start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
+    if (study?.plot) {
+      const placed = poseMatrices[study.part];
+      const { origin, dir } = viewRay(pickView(), ...pointerAt(event));
+      if (placed) measureHooks.onSight?.(toLocal(placed, origin), directionToLocal(placed, dir));
+      return;
+    }
     measureHooks.onPick(hitAt(...pointerAt(event)));
   };
   const onCancel = (event: PointerEvent) => {
@@ -593,6 +686,12 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
       measureLine = line;
       refreshMarks();
     },
+    /** What Analyse draws, or nothing. A view of another build is not drawn. */
+    setStudy(view: StudyView | undefined) {
+      study = view?.model === currentModel ? view : undefined;
+      if (study?.plot) hover = undefined;
+      refreshMarks();
+    },
     /** Tint these parts red and draw where their surfaces cross (6 numbers a line, in world coordinates). */
     setCollisions(parts: ReadonlySet<number>, lines?: Float32Array) {
       collidingParts = parts;
@@ -614,7 +713,7 @@ export function createViewer(host: HTMLElement, onOrbit: () => void, onGraphicsE
     },
     showEdges(value: boolean) {
       edgesVisible = value;
-      for (const edges of partEdges) edges.visible = value;
+      showParts();
       draw();
     },
     dispose() {

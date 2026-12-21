@@ -78,8 +78,8 @@ export function nodePosition(grid: Grid, lattice: number): Vec3 {
   ];
 }
 
-/** The nodes a support holds: for a face, the layer of nodes nearest to it. */
-export function supportNodes(support: Support, surface: Surface, grid: Grid, level: Level, cellOf: Int32Array): Set<number> {
+/** The nodes a support holds: for a face, the layer of nodes nearest to it, and how far from the face the farthest of them is, mm. */
+export function supportNodes(support: Support, surface: Surface, grid: Grid, level: Level, cellOf: Int32Array): { nodes: Set<number>; gap: number } {
   const nodes = new Set<number>();
   if ('point' in support) {
     let nearest = Infinity, found = -1;
@@ -91,8 +91,9 @@ export function supportNodes(support: Support, surface: Surface, grid: Grid, lev
         found = node;
       }
     }
-    return nodes.add(found);
+    return { nodes: nodes.add(found), gap: 0 };
   }
+  let gap = 0;
   const [nx, ny] = grid.n;
   for (const { corners, cell, normal } of facePatches(surface, support.faces, grid, cellOf)) {
     const brick = level.cellAt[cell];
@@ -101,11 +102,34 @@ export function supportNodes(support: Support, surface: Surface, grid: Grid, lev
     for (let q = 0; q < 8; q++) {
       let out = 0;
       for (let k = 0; k < 3; k++) out += (at[k] + ((q >> k) & 1) - corners[0][k]) * grid.h[k] * normal[k];
-      if (out > -half * 0.999 && out <= half * 1.001) nodes.add(level.corners[cell * 8 + q]);
+      if (out <= -half * 0.999 || out > half * 1.001) continue;
+      nodes.add(level.corners[cell * 8 + q]);
+      gap = Math.max(gap, Math.abs(out));
     }
   }
   if (!nodes.size) throw new CadError('The fixed face is too small for bricks of this size. Use a smaller brick size, or fix a larger face.');
-  return nodes;
+  return { nodes, gap };
+}
+
+/** Where the fixed faces that are square to an axis lie on it, for fitGrid. */
+export function supportPlanes(surface: Surface, supports: Support[]) {
+  const planes: number[][] = [[], [], []];
+  for (const support of supports) {
+    if (!isFaceSupport(support)) continue;
+    for (const face of support.faces) {
+      const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+      surface.faceOf.forEach((of, t) => {
+        if (of !== face) return;
+        for (let i = 0; i < 9; i++) {
+          const v = surface.positions[surface.indices[t * 3 + Math.floor(i / 3)] * 3 + (i % 3)];
+          low[i % 3] = Math.min(low[i % 3], v);
+          high[i % 3] = Math.max(high[i % 3], v);
+        }
+      });
+      for (let k = 0; k < 3; k++) if (high[k] - low[k] < 1e-4) planes[k].push((high[k] + low[k]) / 2);
+    }
+  }
+  return planes;
 }
 
 /** Eigenvalues and vectors of a small symmetric matrix, by Jacobi rotations. */

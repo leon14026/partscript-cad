@@ -256,15 +256,15 @@ export function App() {
     });
   }
 
-  /** The surface of the one part on screen, for the solver benchmark. */
-  function partSurface() {
+  /** The surface of a part on screen, for Analyse. Without a number it is the only part, for the solver benchmark. */
+  function partSurface(part?: number) {
     return query(async () => {
       if (builtRevision === null || !preview) throw new CadError('Run the code, then analyse the part it builds.');
-      if (preview.assembly.parts.length > 1) throw new CadError('Only one part at a time can be analysed. Open the file of one part and run it.');
+      if (part === undefined && preview.assembly.parts.length > 1) throw new CadError('Only one part at a time can be analysed. Open the file of one part and run it.');
       if (busy.current) throw new CadError('The engine is busy with a build or an export.');
       busy.current = true;
       try {
-        return await engine.surface(builtRevision, 0);
+        return await engine.surface(builtRevision, part ?? 0);
       } finally {
         busy.current = false;
       }
@@ -586,7 +586,7 @@ export function App() {
     setStorage('saving');
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      void saveDraft({ files: doc.files, active: doc.active, entry: doc.entry, drawing: doc.drawing })
+      void saveDraft({ files: doc.files, active: doc.active, entry: doc.entry, drawing: doc.drawing, study: doc.study })
         .then(() => { if (!cancelled) setStorage('saved'); })
         .catch(() => { if (!cancelled) setStorage('unavailable'); });
     }, 260);
@@ -594,7 +594,7 @@ export function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [autosaveReady, doc.files, doc.active, doc.entry, doc.drawing]);
+  }, [autosaveReady, doc.files, doc.active, doc.entry, doc.drawing, doc.study]);
 
   // The editor is rebuilt when another file is shown. Go to the reported line once it exists.
   useEffect(() => {
@@ -795,7 +795,8 @@ export function App() {
         </section>
 
         <Viewport model={preview} pose={pose} stale={!currentBuild} running={stage ? stages[stage] : undefined}
-          onPose={updatePose} onResetPose={() => preview && updatePose(openingPose(preview.assembly).pose)} onMeasure={measurePicks} onCollide={collidePoses}/>
+          onPose={updatePose} onResetPose={() => preview && updatePose(openingPose(preview.assembly).pose)} onMeasure={measurePicks} onCollide={collidePoses}
+          study={doc.study} onStudy={(study) => updateDocument({ ...latest.current, study })} onSurface={partSurface}/>
       </main>
 
       <footer className="app-footer">
@@ -812,7 +813,7 @@ export function App() {
           setNotice({ kind: 'success', text: `Downloaded ${file.name}.` });
         }}/>
 
-      {FeaBench && <Suspense><FeaBench snapshot={partSurface}/></Suspense>}
+      {FeaBench && <Suspense><FeaBench snapshot={() => partSurface()}/></Suspense>}
 
       <dialog className="help-dialog" ref={help} aria-labelledby="help-title">
         <div className="dialog-heading">
@@ -841,6 +842,8 @@ export function App() {
             <dd>Press <strong>Drawing</strong>, beside Export STEP, for a dimensioned sheet of each part, read from its exact solid, with a parts list and balloons on an assembly sheet when there are two or more parts. A plate gets two views and any other part gets front, top, right and an isometric, in third angle projection unless you choose first angle, on ANSI A, A4, A3 or ANSI B. The sheet has the overall sizes, a callout for each kind of round hole, the place of each hole, a hatched section A-A when a hole is blind or counterbored, and a title block whose drawn by, date, revision and material you fill in. What a sheet leaves out is listed under <strong>Not on this sheet</strong>: a faceted part gets overall sizes only, and a hole of an imported STEP is dimensioned when it is wider than Ø4. Download <strong>PDF</strong>, <strong>DXF</strong> or <strong>SVG</strong>. OpenSCAD has no tolerances, so add datums and geometric tolerance frames (ASME Y14.5-2018 or ISO 1101) under Sheet shown, and hide them all with one button. Plus and minus tolerances and fits are not drawn. The settings are saved with the project.</dd>
             <dt>Collisions</dt>
             <dd>Parts that share volume are a collision, and parts that only touch are not. The colliding parts turn red, yellow lines show where their surfaces cross, and a card names the pair and gives the overlap in mm³ once the joint has stopped. <strong>Check motion</strong>, the magnifier on a joint, turns it through its whole travel and lists where each pair overlaps. Press a line to go to where it starts. <strong>Stop at collision</strong>, under the joints, holds a joint at the last clear pose. Name a pair that overlaps by design with <code>allow_overlap("shaft", "plate");</code> and it is skipped. A pair that includes a faceted part is found from the preview mesh only. The <strong>Collisions</strong> button in the preview toolbar turns the whole check off and on.</dd>
+            <dt>Analyse</dt>
+            <dd>Press <strong>Analyse</strong> in the preview toolbar to see how far one part bends. Click the flat faces that are held, press <strong>Loaded faces</strong> and click where the force acts, give the total force in newtons, and press <strong>Solve</strong>. The part is drawn bent, larger than life, with a scale in real millimetres. Click it to read a point. It treats the part as solid plastic: it knows nothing about layers, walls or infill yet, so a print moves more, and it does not say whether a part breaks. The study is saved with the project, and a face that an edit changed has to be picked again.</dd>
             <dt>Imported STEP and STL files</dt>
             <dd>Choose <strong>Open</strong> and pick a <code>.step</code>, <code>.stp</code> or <code>.stl</code> file, such as a motor or a bearing from GrabCAD or a supplier. It becomes a tab you can look at with <strong>Show on its own</strong> and measure. Use it as a part with <code>part("motor", "motor.step");</code> and connect it with joints like any other part. A STEP that holds an assembly lists its parts in its tab: <code>part("arm", "robot.step", component = "arm");</code> or <code>body = 2</code> takes one of them, in the place and colour the file gives it. A STEP keeps its true curves and exports as it came. An STL is a mesh with no units, read as millimetres, so it exports with flat faces. Inside a <code>.scad</code> file, <code>import("bracket.stl");</code> reads an STL of the project too. Files from a CAD program's own format (<code>.sldprt</code>, <code>.ipt</code>, <code>.f3d</code>, <code>.x_t</code>) and IGES files cannot be read, so download or export the STEP version. One file can be up to 40 MB and a project up to 120 MB of them.</dd>
             <dt>Sharing values</dt>

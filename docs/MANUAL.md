@@ -414,7 +414,7 @@ difference() {
 }
 ```
 
-The library is about 1.2 MB and downloads the first time a project includes it during a visit. Each run that includes it takes about a quarter of a second longer. Other libraries are not available, and a build that includes one says so. The gear is exact. A thread is faceted (section 11). For a round bore, cut your own cylinder as above, because the library's own shaft hole is a coarse polygon.
+The library is about 1.2 MB and downloads the first time a project includes it during a visit. Each run that includes it takes about a quarter of a second longer. Other libraries are not available, and a build that includes one says so. The gear is exact. A thread is faceted (section 12). For a round bore, cut your own cylinder as above, because the library's own shaft hole is a coarse polygon.
 
 ## 7. Importing STEP and STL files
 
@@ -569,7 +569,7 @@ The scale is the first of 1:1, 1:2, 1:5, 1:10, 1:20 and 1:50 at which the views 
 - A place along a view that would crowd another is left off.
 - The part or the assembly is too large for the sheet at 1:50, or the parts list or the balloons do not fit. Choose a larger sheet.
 
-**Exact, faceted and imported parts.** An exact part (section 11) is drawn from its solid, with the hole sizes read as above. A faceted part has only flat faces to read, so it is drawn with its outline and the edges where the surface turns by more than 28 degrees, which is the rule the preview uses. It gets overall dimensions and no hole callouts, and its sheet says it is faceted. An imported STEP is drawn like an exact part, with its hidden lines off unless you choose **Always**, and a hole is dimensioned only when it is wider than Ø4. An imported STL is faceted.
+**Exact, faceted and imported parts.** An exact part (section 12) is drawn from its solid, with the hole sizes read as above. A faceted part has only flat faces to read, so it is drawn with its outline and the edges where the surface turns by more than 28 degrees, which is the rule the preview uses. It gets overall dimensions and no hole callouts, and its sheet says it is faceted. An imported STEP is drawn like an exact part, with its hidden lines off unless you choose **Always**, and a hole is dimensioned only when it is wider than Ø4. An imported STL is faceted.
 
 **Files.** The three buttons download what the dialog shows.
 
@@ -589,7 +589,7 @@ The preview checks whether parts overlap, in every pose you set. Two parts colli
 
 - **In a pose.** A part that overlaps another turns red, yellow lines show where their surfaces cross, and a card in the preview names the pair. A moment after a joint stops, the card gives the overlap in cubic millimetres, worked out on the exact solids. If the exact solids say the parts only touch, the red goes away. Parts you have hidden with **Parts** are still checked.
 - **A part inside another.** A part that sits wholly inside a solid part is a collision too, even though no surface crosses. A part that sits in a hollow of another is not.
-- **Faceted parts.** A faceted part has no exact solid to measure (section 11), so a pair that includes one is found from the preview mesh alone, and the card says so. It shows no volume.
+- **Faceted parts.** A faceted part has no exact solid to measure (section 12), so a pair that includes one is found from the preview mesh alone, and the card says so. It shows no volume.
 
 **Switching it off.** The **Collisions** button in the preview toolbar turns collision detection off and on. It appears when the model has two or more parts, and it starts on. When it is off the page does no collision work: nothing turns red, and the card, **Check motion** and **Stop at collision** are hidden. The setting belongs to the page and is kept in this browser between visits. The code does not hold it, and `allow_overlap` does not change it.
 
@@ -650,7 +650,46 @@ allow_overlap(): give two part names in quotes, for example allow_overlap("shaft
 - It checks parts against each other, and not a part against itself.
 - The preview of a round surface lies up to a thousandth of its radius inside the true surface, so a very tight fit is judged on the exact solids and not on the preview.
 
-## 11. Exact and faceted
+## 11. Analyse
+
+Press **Analyse** in the preview toolbar to see how far one part bends under a force. You say which faces are held and which are pushed, and the page works out the movement of the whole part and draws it.
+
+**It treats the part as solid plastic, the same in every direction.** It does not know about layers, walls or infill yet, so a print moves more than it says. It gives no stress and does not say whether the part breaks. Compare designs with it, and test a part that matters.
+
+1. **Pick the fixed faces.** Click a flat face of the part. It turns green. Click it again to take it out.
+2. **Pick the loaded faces.** Press **Loaded faces** and click where the force acts. An arrow shows its direction.
+3. **Give the total force** in newtons, along the X, Y and Z of the part. A kilogram weighs about 10 N, so a hanging kilogram is `-10` in Z. The force is spread evenly over all the loaded faces together. It is not applied to each of them.
+4. **Press Solve.** The code can still be edited while it runs, and **Cancel analysis** stops it.
+
+**A face that is held** either **cannot move** at all, as if it were glued to something that does not give, or **can slide**: it stays in its plane and moves freely along it, as if it lay on ice. A face that slides has to be square to X, Y or Z. The part must not be free to drift or turn, and the page says so when it is.
+
+**Material and bricks.** The stiffness, Poisson's ratio and density start at round numbers for solid PLA. They are not measured on your filament. The part is filled with small bricks to do the sums, and **Brick size** sets how small. Left empty, the page picks one. Thin walls need at least five bricks through their thickness, or they look stiffer than they are, and the card says when they have fewer.
+
+**Reading the answer.**
+
+- The part is drawn bent, with a scale from still (dark) to the largest movement (light). The thin lines show it before it moved. The movement is drawn larger so that you can see it, and **Drawn** says how many times. The numbers are always the real millimetres.
+- **Loaded** is the average movement of the loaded faces. Click the drawn part to read any other point.
+- **Held** is the force each held face pushes back with. Together they balance the force you gave.
+- Solve again with smaller bricks. The card compares the two answers. When they hardly differ, the bricks are small enough.
+- Untick **Show on the part** to see the part again and to pick other faces.
+
+**Try it.** This bar gets longer by exactly F × L / (E × A), which is 100 × 100 / (2000 × 100) = 0.05 mm:
+
+```scad
+cube([100, 10, 10]);
+```
+
+Hold the three faces at −X, −Y and −Z, set each of them to **can slide**, load the +X face, and give 100 N in X and 0 in Y and Z. **Loaded** reads 0.05 in X.
+
+**After an edit.** The study is saved with the project. When you run changed code, the page looks for the same faces again by their place, direction and area. A face that changed, such as one with a wider hole through it, is dropped and the card says so. Results of the old shape are not shown.
+
+**What it does not do yet.**
+
+- It takes one part at a time, and only an exact one (section 12). For an STL, import the part as STEP instead. For a STEP file with several bodies, take one with `body = 1`.
+- It takes flat faces only. To load a hole, add a small flat to the part.
+- It has no weight of the part itself, no bolts, no contact with other parts, and no large movements. When a part moves by more than about a tenth of its length, the answer is not reliable.
+
+## 12. Exact and faceted
 
 The build output says whether each part is **exact** or **faceted**. It matters for the STEP file you export.
 
@@ -712,7 +751,7 @@ design.scad: 1 cylinder or circle is a 6-sided polygon in STEP, not true round (
 
 A circle with `$fn` inside a `linear_extrude` counts the same way. Set `$fn` only where you want flat sides.
 
-## 12. When something goes wrong
+## 13. When something goes wrong
 
 A build that fails shows a red message in the Build output, with the file and line beside it when they are known. Click the file and line to jump there. Here are the common ones.
 
@@ -871,7 +910,7 @@ This model has no solid volume. Check the dimensions and Boolean operations.
 
 **A file that Open refuses.** Open takes only `.scad`, `.step`, `.stp`, `.stl` and project zips. OpenSCAD code in a `.txt` file has to be renamed to end in `.scad`.
 
-## 13. Limits
+## 14. Limits
 
 | What | Limit |
 | --- | --- |
@@ -885,6 +924,7 @@ This model has no solid volume. Check the dimensions and Boolean operations.
 | Pieces in one extrusion | 400 |
 | Points in one polygon outline | 1,500 |
 | Time for one build | 60 seconds |
+| Time and memory for one analysis | 60 seconds, 512 MB |
 | Coordinates and values in `part()` and `joint()` | Within ±1,000,000 |
 
 **Not available in this version.**
@@ -895,7 +935,7 @@ This model has no solid volume. Check the dimensions and Boolean operations.
 - Mates solved from faces, and a warning for parts that come close without touching.
 - The joints themselves in the STEP file. STEP carries the parts in the pose shown, and not the joints.
 
-## 14. Cheat sheet
+## 15. Cheat sheet
 
 **Shapes.**
 

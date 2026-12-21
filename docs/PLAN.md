@@ -18,8 +18,8 @@ Written 16 November 2026 for whoever continues this project, human or model. Upd
 14. Export a part as an Onshape FeatureScript feature, with the shared recipe it needs (optional, proposed, not started)
 15. Export a part as a SolidWorks macro (optional, proposed, not started; needs Phase 14's recipe)
 16. Geometric tolerances on drawings (merged 29 November 2026, owner panel test pending)
-17. Verify a browser structural solver (built and checked 21 December 2026 and merged into `main`; the timing on the owner's laptop is pending)
-18. Set up and inspect a single-part study (proposed)
+17. Verify a browser structural solver (built and checked 21 December 2026 merged into `main` and timed on the owner's laptop)
+18. Set up and inspect a single-part study (built and checked 21 December 2026; not published, the owner's test is pending)
 19. Resolve printed walls, skins and core (proposed)
 20. Calibrate stiffness with a bench fixture (proposed)
 21. Estimate the onset of damage (proposed)
@@ -29,8 +29,9 @@ Phases 1 and 2 come first, in that order. After them, phases 3 to 7 are independ
 
 ### Status
 
-- **Phase 17, the structural solver, is built and checked (21 December 2026) and merged into `main`.** It passes the plan's thresholds, so Phase 18 can start. Pending: how long it takes on the owner's laptop (`?fea` at the end of the address, then **Run all**). What was built and measured is under Phase 17.
-- **Phases 18–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
+- **Phase 17, the structural solver, is built and checked (21 December 2026) and merged into `main`.** It passes the plan's thresholds, and the owner's laptop solves its largest study in 4.9 s. What was built and measured is under Phase 17.
+- **Phase 18, the Analyse tool, is built and checked (21 December 2026) on `fea/phase-18`.** Pending: the owner's test of the bar, and his yes to publish.
+- **Phases 19–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
 
 - **Phase 1: done (17 November 2026).** Differences from the text below, so later phases read true: `BuiltModel.solids` is now `BuiltModel.entries` (each an exact solid or a faceted mesh, see `CachedSolid` in `build.ts`). `unsupported()` returns a descriptive reason, for example `hull`, `scale` or `cylinder with $fn`. `meshToSolid` in `solid.ts` uses `sew` and `makeSolid` per shell, not `sewAndSolidify` (F18). `summary.ts` holds the sentence about faceted parts. The tests are `test/mesh.test.ts` and `test/faceted.test.ts`.
 - **Phase 2: done (17 November 2026).** `partTag(name)` in `assembly.ts` is the hash. `nodeTag(node)` in `csg.ts` reads a render node's tag. `PartSpec` gained `inline` and `colorGiven`, and `file` is optional. A part wrapped in `translate()` or another operation is an error. The tests are the last six in `test/assembly.test.ts`.
@@ -1363,7 +1364,7 @@ Proposed 18 December 2026. Phase 17 is built, and 18 to 22 are unstarted. They c
 
 Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large rotations and ultimate collapse out of these phases. No safety certification. Keep ANSYS Workbench and physical testing offline. A user should need neither a licence nor a server to run a supported study.
 
-## Phase 17. Verify a browser structural solver (built and checked 21 December 2026 and merged into `main`; the timing on the owner's laptop is pending)
+## Phase 17. Verify a browser structural solver (built and checked 21 December 2026 merged into `main` and timed on the owner's laptop)
 
 **Deliverable.** A reproducible engineering benchmark behind a development switch. Start with an isotropic solid. Decide whether the existing laptop budget can support a useful mesh before building the dialog.
 
@@ -1377,7 +1378,7 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 - [x] (mine, 21 December 2026) Constant strain patch and rigid motion tests pass. A 100 mm bar, 100 mm² area, E = 2,000 MPa, free lateral contraction and 100 N axial tension gives 1 MPa and 0.05 mm elongation. Check within 1% and reaction imbalance below 0.1% of applied force. *(Both to six figures, imbalance under 1e-6.)*
 - [x] (mine, 21 December 2026) Report three-mesh convergence and compare the beam tip with PL³/(3EI) in the slender limit. Require under 5% displacement difference from the converged reference on the supported fixtures. Record the chosen mesh budget and exclusions. *(F56 to F59.)*
 - [x] (mine, 21 December 2026) Cancel, timeout, floating body and over-budget tests leave CAD responsive. If no mesh passes, document the blocker and stop here. *(`test/fea.test.ts` and the "solver benchmark" check in `scripts/smoke.py`.)*
-- [ ] The owner opens the page with `?fea` on his laptop, presses **Run all**, and reports the table. The budget below is from a cloud machine.
+- [x] (21 December 2026) The owner opened the page with `?fea` on his laptop, pressed **Run all**, and reported the table. *(F60.)*
 - [ ] (optional) The Workbench comparison, `docs/fea/workbench-comparison.md`.
 
 ### What is built
@@ -1413,9 +1414,9 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 - **F57. Bricks are too stiff in bending**, so they show too little movement, which is the unsafe side. What counts is bricks through the thickness. The worst of ten grid positions, beam and plate: −9.3% with 3 bricks, −5.4% with 4, −3.6% with 5, −2.5% with 6, −1.4% with 8. With flat faces on the grid: −6.4, −3.7, −2.5, −1.7 and −1.0%.
 - **F58. The chosen budget.** At least **five bricks through the thinnest wall that bends**, 512 MB of arrays, 60 s. A brick size over the memory limit is refused before it is allocated, with a size that fits. So a part of the plate's bulk can have walls down to about 2.5 mm at 0.5 mm bricks. A 2 mm wall in a large part needs smaller bricks than the budget may allow. Phase 18 should warn when a wall has fewer than five.
 - **F59. Not covered:** Poisson's ratio above 0.45 (refused), large movements, contact, and the largest stress at a clamp or a sharp inner corner, which has no converged value. A fixed face that does not lie on a brick boundary holds the nearest layer of nodes, up to half a brick away: with the grid shifted by half a brick along the length, the bar came out 3.6% too long at 2.5 mm. The fixed faces here are the ends of the box, where the grid always fits. Phase 18 has to place the grid on the face that is picked.
-- **F60. Not measured:** the owner's laptop, a phone, and Firefox or Safari.
+- **F60. The owner's laptop** (Chrome 158 on Windows, 8 threads, 16 GB or more, 21 December 2026) gives the same differences from the reference. The times, in the order of the table: 0.1, 0.1, 0.5, 0.3, 0.8, 0.3, 0.9 and 4.9 s. It is faster than the cloud machine, so the budget of F58 stands. Not measured: a phone, and Firefox or Safari.
 
-## Phase 18. Set up and inspect a single-part study (proposed)
+## Phase 18. Set up and inspect a single-part study (built and checked 21 December 2026; not published, the owner's test is pending)
 
 **User path.** Build a part, choose **Analyse**, pick a fixed face, pick a loaded face, enter a total force vector, solve and inspect displacement and reactions. Start with exact solids and planar face selections. Explain how to proceed when an STL, multiple bodies or unsupported faces are selected.
 
@@ -1425,9 +1426,25 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 
 **Acceptance**
 
-- [ ] A saved study reopens with identical inputs. Older projects still open. Changing a hole invalidates the affected selection. Rebuilding during a solve cannot resurrect its contours.
-- [ ] Refining the mesh preserves the total applied force and moment. Doubling the load doubles displacement. Switching the plot off restores picking, drawings and STEP export.
-- [ ] Update Help, README, manual and browser smoke coverage when exposed. The owner can reproduce the Phase 17 bar from the UI.
+- [x] (mine, 21 December 2026) A saved study reopens with identical inputs. Older projects still open. Changing a hole invalidates the affected selection. Rebuilding during a solve cannot resurrect its contours.
+- [x] (mine, 21 December 2026) Refining the mesh preserves the total applied force and moment. Doubling the load doubles displacement. Switching the plot off restores picking, drawings and STEP export.
+- [x] (mine, 21 December 2026) Update Help, README, manual and browser smoke coverage when exposed. *(`check_analyse` in `scripts/smoke.py` sets up the Phase 17 bar with the mouse, in both renderers, and reads 0.05 mm.)*
+- [ ] The owner reproduces the Phase 17 bar from the UI (section 11 of the manual, "Try it").
+
+### What is built
+
+- **`src/fea/study.ts`** (pure): the saved `Study` (version 1, in the part's own frame), `readStudy`, `checkStudy`, `toggleFace`, `studyJob`, `studyKey`. A face is kept with its normal, centre and area. `checkStudy` finds it again in a new build within 0.01 mm, 0.1% of the area and about a tenth of a degree, whatever its number. The saved study is not rewritten by a build, so undoing an edit brings a lost pick back.
+- **An answer is shown only while `studyKey` is the one it was solved for.** The key holds the geometry signature, the faces, the force and the material. A change ends the solve that is running.
+- **`src/fea/plot.ts`** (pure): the colours, the enlargement, the arrows, and the reading of a clicked point, for both renderers. **`src/fea/skin.ts`** runs in the solver's worker and cuts the surface into pieces of about a seventieth of the part, each corner with its movement.
+- **`src/components/Analyse.tsx`**: the card, and `useAnalyse`, which `Viewport.tsx` calls. `createViewer` gained `setStudy` and picking of faces only. While the plot is on a click reads a point, and with it off a click picks a face.
+- **The grid lies on a fixed face** that is square to an axis (`fitGrid` with `planes`). For several faces the bricks shrink by up to a quarter to meet them all. A slanted fixed face is held at the nearest nodes, and the card says how far off they are.
+- **A held face can slide** in its plane, which the bar needs so that it can get narrower. The plan has only fixed faces.
+- **Thin walls.** `thinShare` counts the volume in walls under five bricks, and the card warns above 2%.
+
+### Not covered
+
+- Curved faces, so a bolt hole cannot be held or loaded yet. The weight of the part, and assemblies.
+- The brick size that the page picks is six through the smallest side of the whole part, not through its thinnest wall. The warning covers the rest.
 
 ## Phase 19. Resolve printed walls, skins and core (proposed)
 

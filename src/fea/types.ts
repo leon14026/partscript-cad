@@ -52,9 +52,21 @@ export interface StudyJob {
   loads: Load[];
   /** Points to read displacement and stress at. */
   probes?: Vec3[];
+  /** Also return the surface with its movement, to draw. */
+  skin?: boolean;
   limits?: Partial<FeaLimits>;
   /** Jacobi is kept to compare with. */
   preconditioner?: 'multigrid' | 'jacobi';
+}
+
+/** The surface of the part cut into small triangles, each corner with its own movement. */
+export interface Skin {
+  /** Nine numbers a triangle, mm, before it moves. */
+  positions: Float32Array<ArrayBuffer>;
+  /** The movement of each corner, mm. */
+  displacement: Float32Array<ArrayBuffer>;
+  /** The face of the part each triangle belongs to. */
+  faceOf: Uint32Array<ArrayBuffer>;
 }
 
 export interface Probe {
@@ -98,6 +110,11 @@ export interface StudyResult {
   forceImbalance: number;
   momentImbalance: number;
   probes: Probe[];
+  skin?: Skin;
+  /** The share of the volume in walls of fewer than five bricks, 0 to 1. Those come out too stiff in bending. */
+  thinShare: number;
+  /** How far the layer that is held lies from the fixed face, mm. 0 when the face is square to an axis. */
+  supportGap: number;
   iterations: number;
   /** |f - K u| over |f|, computed afresh from the answer. */
   residual: number;

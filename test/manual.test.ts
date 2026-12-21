@@ -30,7 +30,7 @@ after(() => kernel.releaseAll());
 const markdown = await readFile(new URL('../docs/MANUAL.md', import.meta.url), 'utf8');
 const blocks = codeBlocks(markdown);
 
-test('the manual has its fourteen sections, in order', () => {
+test('the manual has its fifteen sections, in order', () => {
   const titles = [...markdown.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
   assert.deepEqual(titles, [
     '1. Getting started',
@@ -43,20 +43,21 @@ test('the manual has its fourteen sections, in order', () => {
     '8. Measure',
     '9. Drawings',
     '10. Collisions',
-    '11. Exact and faceted',
-    '12. When something goes wrong',
-    '13. Limits',
-    '14. Cheat sheet',
+    '11. Analyse',
+    '12. Exact and faceted',
+    '13. When something goes wrong',
+    '14. Limits',
+    '15. Cheat sheet',
   ]);
 });
 
-test('the manual renders to a page: fourteen sections, a contents list that links to them, and no Markdown left over', () => {
+test('the manual renders to a page: fifteen sections, a contents list that links to them, and no Markdown left over', () => {
   const page = renderManual(markdown);
-  assert.equal((page.match(/<h2 /g) ?? []).length, 14);
+  assert.equal((page.match(/<h2 /g) ?? []).length, 15);
   const { html, headings } = renderBody(markdown);
   const ids = new Set(headings.map((heading) => heading.id));
   const links = [...page.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(links.length, 14);
+  assert.equal(links.length, 15);
   for (const id of links) assert.ok(ids.has(id), `The contents list links to #${id}, which is not a heading.`);
   assert.equal(ids.size, headings.length, 'Two headings have the same id.');
   // Outside the code blocks nothing of the Markdown should show through.
@@ -123,7 +124,7 @@ test('the allow_overlap() signature, and the numbers the collision section gives
   const signature = markdown.match(/^allow_overlap\(([^)]*)\)$/m)?.[1];
   assert.ok(signature, 'The manual has no allow_overlap(...) signature line.');
   assert.deepEqual(signature.split(/,\s*/).map((name) => name.trim()), arguments_);
-  const section = markdown.slice(markdown.indexOf('## 10. Collisions'), markdown.indexOf('## 11. Exact and faceted'));
+  const section = markdown.slice(markdown.indexOf('## 10. Collisions'), markdown.indexOf('## 11. Analyse'));
   assert.ok(section.includes(`every ${sampleMove} mm that any point`), 'The section should give the sweep step in mm.');
   assert.ok(section.includes(`shallower than ${touchDepth} mm`) && section.includes(`smaller than ${overlapFloor} mm³`), 'The section should give the depth and the volume that count as touching.');
 });

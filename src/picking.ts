@@ -226,12 +226,12 @@ function nearest(mesh: PartMesh, o: Vec3, d: Vec3): { t: number; triangle: numbe
 }
 
 /** Model coordinates to a part's own: the placement is a rotation and a translation, so the inverse is its transpose. */
-function toLocal(m: Matrix, p: Vec3): Vec3 {
+export function toLocal(m: Matrix, p: Vec3): Vec3 {
   const d = [p[0] - m[3], p[1] - m[7], p[2] - m[11]];
   return [m[0] * d[0] + m[4] * d[1] + m[8] * d[2], m[1] * d[0] + m[5] * d[1] + m[9] * d[2], m[2] * d[0] + m[6] * d[1] + m[10] * d[2]];
 }
 
-function directionToLocal(m: Matrix, v: Vec3): Vec3 {
+export function directionToLocal(m: Matrix, v: Vec3): Vec3 {
   return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]];
 }
 
@@ -268,13 +268,14 @@ function seen(parts: PickPart[], view: PickView, p: Vec3, tolerance: number) {
 /**
  * What the pointer is over: a corner within 8 px, else an edge within 6 px, else the face under it.
  * Corners and edges that lie behind a surface do not count. Undefined when the pointer is over nothing.
+ * With `facesOnly` the corners and edges are passed over.
  */
-export function pickAt(parts: PickPart[], view: PickView, x: number, y: number): Hit | undefined {
+export function pickAt(parts: PickPart[], view: PickView, x: number, y: number, facesOnly = false): Hit | undefined {
   const tolerance = 3 / view.scale;
   const candidates: Candidate[] = [];
 
   parts.forEach((part, i) => {
-    if (!part.visible) return;
+    if (!part.visible || facesOnly) return;
     const { mesh, matrix: m } = part;
     // One matrix from the part's coordinates to pixels, so a point costs one pass.
     const rows = [view.right, view.up, view.forward].map((axis, row) => {

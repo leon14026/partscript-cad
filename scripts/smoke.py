@@ -30,6 +30,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--software', action='store_true')
 parser.add_argument('--chrome', default=shutil.which('google-chrome') or shutil.which('chromium') or shutil.which('chromium-browser'))
 args = parser.parse_args()
+# The files a run makes for itself. Each renderer has its own folder, so the two can run at the same time.
+scratch = shots / ('smoke-software' if args.software else 'smoke')
+scratch.mkdir(exist_ok=True)
 if not (root / 'dist' / 'index.html').exists():
     sys.exit('dist/ is missing. Run npm run build first.')
 
@@ -253,9 +256,9 @@ with sync_playwright() as p:
         wait_built()
         with page.expect_download() as download:
             page.click('.button-step')
-        step_path = shots / 'arm_export.step'
+        step_path = scratch / 'arm_export.step'
         download.value.save_as(str(step_path))
-        stl_path = shots / 'block.stl'
+        stl_path = scratch / 'block.stl'
         stl_path.write_bytes(block_stl())
         page.set_input_files(OPEN_INPUT, [str(step_path), str(stl_path)])
         page.wait_for_selector('.asset-panel', timeout=10000)
@@ -339,7 +342,7 @@ with sync_playwright() as p:
         # Save project: a zip that holds the files byte for byte.
         with page.expect_download() as download:
             page.click('button[aria-label="Save project"]')
-        zip_path = shots / 'project.zip'
+        zip_path = scratch / 'project.zip'
         download.value.save_as(str(zip_path))
         with zipfile.ZipFile(zip_path) as archive:
             inside = archive.namelist()
@@ -391,7 +394,7 @@ with sync_playwright() as p:
         def download(label, file):
             with page.expect_download() as taken:
                 page.click(f'dialog.drawing-dialog button:has-text("{label}")')
-            path = shots / file
+            path = scratch / file
             taken.value.save_as(str(path))
             return taken.value.suggested_filename, path.read_bytes()
 
@@ -432,7 +435,7 @@ with sync_playwright() as p:
         if len(options) != 4 or not options[0].startswith('Assembly') or options[1:] != ['a', 'b', 'c']:
             problems.append(f'{name}: three parts should give an assembly sheet and three part sheets: {options}')
         file_name, zipped = download('SVG', 'drawings.zip')
-        with zipfile.ZipFile(shots / 'drawings.zip') as archive:
+        with zipfile.ZipFile(scratch / 'drawings.zip') as archive:
             inside = sorted(archive.namelist())
         if not file_name.endswith('-drawings.zip') or len(inside) != 4 or not all(item.endswith('.svg') for item in inside):
             problems.append(f'{name}: SVG of four sheets should be a zip of four .svg files: {file_name} {inside}')
@@ -574,7 +577,7 @@ with sync_playwright() as p:
         print(f'{name}: ok')
 
     def check_manual():
-        # The header and the Help dialog both link to the manual page, which has its fourteen sections and a way back.
+        # The header and the Help dialog both link to the manual page, which has its fifteen sections and a way back.
         name = 'manual'
         link = page.locator('a[aria-label="Manual"]')
         if link.count() != 1 or link.get_attribute('href') != 'manual.html' or link.get_attribute('target') != '_blank':
@@ -590,10 +593,10 @@ with sync_playwright() as p:
         manual.on('pageerror', lambda e: problems.append(f'page error (manual): {str(e)[:300]}'))
         manual.goto(url.replace('index.html', 'manual.html'))
         headings = manual.locator('main h2').all_inner_texts()
-        if len(headings) != 14 or not headings[0].startswith('1. Getting started') or not headings[-1].startswith('14. Cheat sheet'):
-            problems.append(f'{name}: the manual page should have fourteen numbered sections: {headings}')
-        if manual.locator('nav.toc a').count() != 14 or manual.locator('a[href="./"]').count() != 1:
-            problems.append(f'{name}: the manual page should have a contents list of fourteen links and a link back to the editor')
+        if len(headings) != 15 or not headings[0].startswith('1. Getting started') or not headings[-1].startswith('15. Cheat sheet'):
+            problems.append(f'{name}: the manual page should have fifteen numbered sections: {headings}')
+        if manual.locator('nav.toc a').count() != 15 or manual.locator('a[href="./"]').count() != 1:
+            problems.append(f'{name}: the manual page should have a contents list of fifteen links and a link back to the editor')
         if manual.locator('pre').count() < 40:
             problems.append(f'{name}: the manual page should show its code examples, found {manual.locator("pre").count()}')
         manual.screenshot(path=str(shots / f"smoke-{'software-' if args.software else ''}manual.png"))
@@ -604,7 +607,7 @@ with sync_playwright() as p:
         # Open says what is wrong with a file it cannot use. A web page is not a CAD file, and a web page renamed .step is not a STEP.
         name = 'bad files'
         tabs_before = page.locator('.file-tab-name').all_inner_texts()
-        page_path = shots / 'notes.html'
+        page_path = scratch / 'notes.html'
         page_path.write_text('<!DOCTYPE html><html><body>Not CAD.</body></html>')
         page.set_input_files(OPEN_INPUT, [str(page_path)])
         page.wait_for_selector('.output-message.error', timeout=10000)
@@ -613,7 +616,7 @@ with sync_playwright() as p:
             problems.append(f'{name}: an .html file should be refused with a message that names it and what to open: {message!r}')
         if page.locator('.file-tab-name').all_inner_texts() != tabs_before:
             problems.append(f'{name}: a refused file should not become a tab')
-        junk_path = shots / 'junk.step'
+        junk_path = scratch / 'junk.step'
         junk_path.write_text('<!DOCTYPE html><html><body>Not a STEP file.</body></html>')
         page.set_input_files(OPEN_INPUT, [str(junk_path)])
         page.wait_for_selector('.asset-panel', timeout=10000)
@@ -642,7 +645,7 @@ with sync_playwright() as p:
             problems.append(f'{name}: expected one tab, part.scad, that builds: {tabs} {notice}')
         # Add a .scad file from the computer to a project that has one file. Open would have replaced it. Nothing is replaced here,
         # a name that is taken gets a number, and a saved project is refused.
-        bracket = shots / 'bracket.scad'
+        bracket = scratch / 'bracket.scad'
         bracket.write_text('cube(7);')
         page.set_input_files(ADD_INPUT, [str(bracket)])
         page.wait_for_timeout(400)
@@ -662,7 +665,7 @@ with sync_playwright() as p:
         page.locator('.file-tab-name', has_text='bracket_2.scad').click()
         if 'cube(8)' not in page.inner_text('.cm-content'):
             problems.append(f'{name}: bracket_2.scad should hold the new cube(8)')
-        saved = shots / 'saved.partscript.zip'
+        saved = scratch / 'saved.partscript.zip'
         saved.write_bytes(b'PK\x03\x04')
         page.set_input_files(ADD_INPUT, [str(saved)])
         page.wait_for_selector('.output-message.error', timeout=10000)
@@ -1149,6 +1152,131 @@ with sync_playwright() as p:
         tab.close()
         print(f'{name}: checked, cancelled in {waited:.0f} ms')
 
+    def check_analyse():
+        # Analyse (docs/PLAN.md, Phase 18): the 100 x 10 x 10 mm bar of Phase 17, set up with the mouse.
+        name = 'analyse'
+        tab = context.new_page()
+        tab.on('console', lambda m: problems.append(f'{name}: console: {m.text[:300]}') if m.type == 'error' else None)
+        tab.on('pageerror', lambda e: problems.append(f'{name}: page error: {str(e)[:300]}'))
+        tab.on('dialog', lambda dialog: dialog.accept())
+        tab.goto(url)
+        tab.wait_for_selector('.output-message.success', timeout=120000)
+        card = tab.locator('.analyse-card')
+        solve = card.get_by_role('button', name='Solve', exact=True)
+
+        def write(source):
+            tab.click('.cm-content')
+            tab.keyboard.press('Control+a')
+            tab.keyboard.insert_text(source)
+            tab.keyboard.press('Control+Enter')
+            tab.wait_for_selector('.preview-footer:has-text("X100")', timeout=30000)
+            tab.wait_for_function("!document.querySelector('.stale-preview') && !!document.querySelector('.output-message.success')", timeout=30000)
+
+        def picture():
+            tab.wait_for_timeout(250)
+            return tab.locator('.canvas-host canvas').screenshot()
+
+        def at(x, y, z, look):
+            box = tab.locator('.canvas-host canvas').bounding_box()
+            width, height = box['width'], box['height']
+            scale = height / (math.hypot(100, 10, 10) * 1.19 / min(width / height, 1))
+            size = math.hypot(*look)
+            fx, fy, fz = (-v / size for v in look)
+            flat = math.hypot(fx, fy)
+            right = (fy / flat, -fx / flat, 0)
+            up = (right[1] * fz, -right[0] * fz, right[0] * fy - right[1] * fx)
+            from_middle = (x - 50, y - 5, z - 5)
+            return (box['x'] + width / 2 + scale * sum(a * b for a, b in zip(from_middle, right)),
+                    box['y'] + height / 2 - scale * sum(a * b for a, b in zip(from_middle, up)))
+
+        tab.click('.button:has-text("New")')
+        write('cube([100, 10, 10]);')
+        tab.click('button[aria-label="Analyse"]')
+        tab.click('button[title="Isometric view"]')
+        tab.wait_for_timeout(300)
+        front, back = (1, -1.45, 1.22), (-1, 1.45, 1.22)
+        card.locator('.analyse-pick', has_text='Loaded').click()
+        tab.mouse.click(*at(100, 5, 5, front))
+        # Half a turn, to see the other three sides.
+        box = tab.locator('.canvas-host canvas').bounding_box()
+        x, y = box['x'] + 80, box['y'] + box['height'] - 60
+        tab.mouse.move(x, y)
+        tab.mouse.down()
+        tab.mouse.move(x + box['height'] / 4, y, steps=4)
+        tab.mouse.move(x + box['height'] / 2, y, steps=4)
+        tab.mouse.up()
+        card.locator('.analyse-pick', has_text='Fixed').click()
+        for point in ((0, 5, 5), (50, 10, 5), (50, 5, 10)):
+            tab.mouse.click(*at(*point, back))
+            tab.wait_for_timeout(100)
+        found = [line.split()[0] for line in card.locator('.analyse-face > span').all_inner_texts()]
+        if found != ['−X', '+Y', '+Z', '+X']:
+            problems.append(f'{name}: the four clicks picked {found}')
+        for i in range(card.locator('.analyse-face select').count()):
+            card.locator('.analyse-face select').nth(i).select_option('slides')
+        for axis, value in (('X', '100'), ('Z', '0')):
+            card.locator('.analyse-row').get_by_label(axis, exact=True).fill(value)
+        tab.mouse.move(5, 5)
+        before = picture()
+
+        def solved():
+            solve.click()
+            card.locator('.analyse-results').wait_for(timeout=60000)
+            return card.locator('tbody tr', has_text='Loaded').locator('td').first.inner_text()
+
+        if (moved := solved()) != '0.05':
+            problems.append(f'{name}: 100 N should lengthen the bar by 0.05 mm, the card says {moved}')
+        held = card.locator('tbody tr', has_text='Held −X').locator('td').first.inner_text()
+        if held != '-100':
+            problems.append(f'{name}: the reaction should be -100 N, the card says {held}')
+        tab.mouse.click(*at(50, 5, 10, back))
+        tab.wait_for_timeout(200)
+        if card.locator('tbody tr', has_text='Point').count() != 1:
+            problems.append(f'{name}: a click on the plot should read a point')
+        if picture() == before:
+            problems.append(f'{name}: the plot should change the picture')
+        tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}analyse.png")
+        # The plot off: the same picture as before it, faces can be picked again, and the CAD side is as it was.
+        card.get_by_label('Show on the part').uncheck()
+        tab.mouse.move(5, 5)
+        if picture() != before:
+            problems.append(f'{name}: with the plot off the picture should be the one from before')
+        tab.mouse.click(*at(50, 5, 10, back))
+        tab.wait_for_timeout(100)
+        if card.locator('.analyse-face').count() != 3 or card.locator('.analyse-results').count():
+            problems.append(f'{name}: a second click on a face should take it out, and the result with it')
+        tab.mouse.click(*at(50, 5, 10, back))
+        card.locator('.analyse-face select').nth(2).select_option('slides')
+        with tab.expect_download() as saved:
+            tab.click('.button-step')
+        if not pathlib.Path(saved.value.path()).read_bytes().startswith(b'ISO-10303-21;'):
+            problems.append(f'{name}: STEP export after an analysis')
+        tab.click('.button-drawing')
+        tab.locator('dialog[open] svg').first.wait_for(timeout=30000)
+        tab.keyboard.press('Escape')
+        # The study is in the draft.
+        tab.wait_for_timeout(600)
+        tab.reload()
+        tab.wait_for_selector('.output-message.success', timeout=120000)
+        tab.click('button[aria-label="Analyse"]')
+        if card.locator('.analyse-face').count() != 4 or card.locator('.analyse-row').get_by_label('X', exact=True).input_value() != '100':
+            problems.append(f'{name}: the study should come back after a reload: {card.inner_text()!r}')
+        elif (moved := solved()) != '0.05':
+            problems.append(f'{name}: the reopened study gives {moved}')
+        # A build during a solve: the late answer is not shown, and the faces that changed are named.
+        card.locator('summary').click()
+        card.get_by_label('Brick size').fill('0.25')
+        solve.click()
+        tab.wait_for_function("/Filling|Setting|Solving/.test(document.querySelector('.analyse-card [role=status]').textContent)", timeout=30000)
+        write('cube([100, 10, 12]);')
+        tab.wait_for_timeout(1500)
+        words = card.inner_text()
+        if card.locator('.analyse-results').count() or 'changed with the part' not in words or 'so there is no result' not in words:
+            problems.append(f'{name}: a build during a solve should end it: {words!r}')
+        tab.close()
+        print(f'{name}: checked')
+
+    check_analyse()
     check_fea()
     browser.close()
 

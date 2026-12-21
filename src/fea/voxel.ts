@@ -19,6 +19,7 @@ export interface Piece {
   at: number[];
   /** Outward. */
   normal: Point;
+  face: number;
 }
 
 /** A brick less full than this is left out. What the grid leaves out is reported as the difference of the two volumes. */
@@ -64,7 +65,7 @@ export function* surfacePieces(surface: Surface, wanted: (face: number) => boole
 
     const cut = function* (corners: Point[], axis: number, at: number[]): Generator<Piece> {
       if (axis === 3) {
-        yield { corners, at, normal };
+        yield { corners, at, normal, face: surface.faceOf[t] };
         return;
       }
       let low = Infinity, high = -Infinity;
@@ -156,8 +157,12 @@ export function inspectSkins({ positions: p, indices }: Surface) {
   return { bodies: [...volumes.values()].filter((v) => v > 1e-6 * total).length, open };
 }
 
-/** Bricks no larger than `cell` that fit the box exactly, so the flat ends of a part fall on brick faces. */
-export function fitGrid({ min, max }: { min: Vec3; max: Vec3 }, cell: number, shift: Vec3 = [0, 0, 0]): Grid {
+/**
+ * Bricks no larger than `cell` that fit the box exactly, so the flat ends of a part fall on brick faces. `planes` holds, for each axis,
+ * where fixed faces lie. One inside the box moves the grid so that it falls on a brick face too: a fixed face holds whole layers of nodes,
+ * and one in the middle of a brick would hold a layer up to half a brick away. With several, the bricks shrink by up to a quarter to meet them all.
+ */
+export function fitGrid({ min, max }: { min: Vec3; max: Vec3 }, cell: number, shift: Vec3 = [0, 0, 0], planes: number[][] = [[], [], []]): Grid {
   const n: Vec3 = [0, 0, 0], h: Vec3 = [0, 0, 0], origin: Vec3 = [0, 0, 0];
   for (let k = 0; k < 3; k++) {
     const length = max[k] - min[k];
@@ -167,7 +172,24 @@ export function fitGrid({ min, max }: { min: Vec3; max: Vec3 }, cell: number, sh
     if (shift[k] > 0) {
       origin[k] -= shift[k] * h[k];
       n[k]++;
+      continue;
     }
+    const onGrid = (plane: number, from: number, size: number) => Math.abs((plane - from) / size - Math.round((plane - from) / size));
+    if (planes[k].every((plane) => onGrid(plane, min[k], h[k]) < 1e-3)) continue;
+    // Set the grid by the first plane inside the box, then look for a size that suits the others.
+    const lead = planes[k].find((plane) => onGrid(plane, min[k], h[k]) >= 1e-3)!;
+    let best = Infinity, size = h[k];
+    for (let step = 0; step <= 50; step++) {
+      const trial = h[k] * (1 - step / 200);
+      const off = Math.max(...planes[k].map((plane) => onGrid(plane, lead, trial)));
+      if (off < best - 0.01) {
+        best = off;
+        size = trial;
+      }
+    }
+    h[k] = size;
+    origin[k] = lead - Math.ceil((lead - min[k]) / size - 1e-4) * size;
+    n[k] = Math.ceil((max[k] - origin[k]) / size - 1e-4);
   }
   return { n, h, origin };
 }
@@ -330,4 +352,34 @@ export function checkSurface(surface: Surface) {
   if (open) throw new CadError(`The surface of the part is not closed (${open.toLocaleString('en-US')} open edges), so its inside is not clear. Repair the mesh, or build the part from solids.`);
   if (bodies > 1) throw new CadError(`The part is ${bodies} separate bodies that do not touch, and one of them would float away. Join them with union(), or analyse them one at a time.`);
   return volume;
+}
+
+/** Fewer bricks than this through a wall make it too stiff in bending (docs/PLAN.md, F57). */
+export const leastThrough = 5;
+
+/**
+ * The share of the part's volume that lies in walls thinner than `leastThrough` bricks. The thickness at a brick is the shortest of the three
+ * runs of material through it along x, y and z, so a slanted wall reads a little thicker than it is.
+ */
+export function thinShare(fill: Float32Array, [nx, ny, nz]: Vec3) {
+  const thickness = new Float32Array(fill.length).fill(Infinity);
+  const steps = [1, nx, nx * ny], counts = [nx, ny, nz];
+  for (let axis = 0; axis < 3; axis++) {
+    const step = steps[axis], count = counts[axis];
+    for (let start = 0; start < fill.length; start++) {
+      if (Math.floor(start / step) % count !== 0) continue;
+      for (let i = 0; i < count;) {
+        let run = 0, end = i;
+        while (end < count && fill[start + end * step] > 0) run += fill[start + end++ * step];
+        for (let q = i; q < end; q++) thickness[start + q * step] = Math.min(thickness[start + q * step], run);
+        i = end + 1;
+      }
+    }
+  }
+  let thin = 0, all = 0;
+  for (let at = 0; at < fill.length; at++) {
+    all += fill[at];
+    if (fill[at] > 0 && thickness[at] < leastThrough - 0.02) thin += fill[at];
+  }
+  return thin / all;
 }
