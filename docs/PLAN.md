@@ -20,7 +20,7 @@ Written 16 November 2026 for whoever continues this project, human or model. Upd
 16. Geometric tolerances on drawings (merged 29 November 2026, owner panel test pending)
 17. Verify a browser structural solver (built and checked 21 December 2026 merged into `main` and timed on the owner's laptop)
 18. Set up and inspect a single-part study (done: published and tested by the owner, 21 December 2026)
-19. Resolve printed walls, skins and core (proposed)
+19. Resolve printed walls, skins and core (started 21 December 2026)
 20. Calibrate stiffness with a bench fixture (proposed)
 21. Estimate the onset of damage (proposed)
 22. Compare print settings and extend coverage (proposed)
@@ -31,7 +31,8 @@ Phases 1 and 2 come first, in that order. After them, phases 3 to 7 are independ
 
 - **Phase 17, the structural solver, is built and checked (21 December 2026) and merged into `main`.** It passes the plan's thresholds, and the owner's laptop solves its largest study in 4.9 s. What was built and measured is under Phase 17.
 - **Phase 18, the Analyse tool, is built, checked and published with the owner's yes (21 December 2026).** The owner set up the bar on the live site the same day and read 0.05 mm.
-- **Phases 19–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
+- **Phase 19 is started (21 December 2026) on `fea/phase-19`.** The layers are worked out and compared with a slicer. The print direction, the preview of a layer cut and the material directions are not built.
+- **Phases 20–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
 
 - **Phase 1: done (17 November 2026).** Differences from the text below, so later phases read true: `BuiltModel.solids` is now `BuiltModel.entries` (each an exact solid or a faceted mesh, see `CachedSolid` in `build.ts`). `unsupported()` returns a descriptive reason, for example `hull`, `scale` or `cylinder with $fn`. `meshToSolid` in `solid.ts` uses `sew` and `makeSolid` per shell, not `sewAndSolidify` (F18). `summary.ts` holds the sentence about faceted parts. The tests are `test/mesh.test.ts` and `test/faceted.test.ts`.
 - **Phase 2: done (17 November 2026).** `partTag(name)` in `assembly.ts` is the hash. `nodeTag(node)` in `csg.ts` reads a render node's tag. `PartSpec` gained `inline` and `colorGiven`, and `file` is optional. A part wrapped in `translate()` or another operation is an error. The tests are the last six in `test/assembly.test.ts`.
@@ -1446,7 +1447,7 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 - Curved faces, so a bolt hole cannot be held or loaded yet. The weight of the part, and assemblies.
 - The brick size that the page picks is six through the smallest side of the whole part, not through its thinnest wall. The warning covers the rest.
 
-## Phase 19. Resolve printed walls, skins and core (proposed)
+## Phase 19. Resolve printed walls, skins and core (started 21 December 2026)
 
 **Deliverable.** Preview the predicted material regions in a layer cut and compare estimated mass with a named slicer profile before assigning strength.
 
@@ -1459,6 +1460,16 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 
 - [ ] Compare box, thin rib, through-hole and stepped roof layers against slicer previews. Fractions sum to one inside the part. Solid thin sections have zero sparse core. Rotating the build changes the layers while the force stays fixed.
 - [ ] Compare predicted material volume with sliced extrusion excluding supports and purge, then weigh prints when available. Proposed mass error target is 5%. Record deviations and reject unsupported cases.
+
+### What is built so far
+
+- **`src/fea/layers.ts`** (pure): `turned` puts a part in the printer's coordinates, and `sliceLayers` gives each layer as squares of wall, skin, core or nothing, with the volumes. It works on the distance to the contour and not on offset paths, so it needs no polygon library and nothing is counted twice. Tests are in `test/layers.test.ts`.
+
+### Facts (21 December 2026)
+
+- **F61. Three lines of 0.4 mm are not 1.2 mm.** At 0.2 mm high they lie 0.357 mm apart (width less height × (1 − π/4)), so the wall is 1.07 mm. With this the wall volume is within 0.3% of PrusaSlicer 2.7.2 on five of six parts, and 2.7% over on a 2 mm rib. Step 3 above has the nominal 1.2 mm.
+- **F62. All the plastic, against PrusaSlicer 2.7.2** (all lines 0.4 mm, 0.2 mm layers, three walls, five and four solid layers, 15% gyroid, no skirt): box −4.1%, 2 mm rib +2.7%, 3 mm rib −5.3%, plate with a hole −3.1%, stepped roof −4.8%, slope −6.3%. So two of six miss the 5% target. The walls agree, and the skins and core come out about 6 to 8% low on the box. The slicer lets its infill lines run into the walls. This is probably most of the difference, but it is not proven. No correction is fitted yet.
+- **F63. A slicer fills small patches of core.** PrusaSlicer does so below 70 mm² in a layer. Without this rule the 3 mm rib was 18% low. Other slicers use other limits, so it is part of the profile.
 
 ## Phase 20. Calibrate stiffness with a bench fixture (proposed)
 
