@@ -128,11 +128,11 @@ export interface StudyResult {
 /** Throw when the job has run past its time. */
 export type Clock = () => void;
 
-export function clock(limitMs: number): Clock {
+export function clock(limitMs: number, advice = 'Use a larger brick size.'): Clock {
   const start = performance.now();
   return () => {
     if (performance.now() - start > limitMs) {
-      throw new CadError(`The analysis reached its limit of ${Math.round(limitMs / 1000)} seconds and was stopped, so there is no result. Use a larger brick size.`);
+      throw new CadError(`The analysis reached its limit of ${Math.round(limitMs / 1000)} seconds and was stopped, so there is no result. ${advice}`);
     }
   };
 }

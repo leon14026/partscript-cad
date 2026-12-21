@@ -298,6 +298,11 @@ h1, h2, p { margin: 0; }
 .analyse-more .analyse-number span { flex: 1; }
 .analyse-more .analyse-number input { width: 92px; }
 .analyse-more .analyse-number i { width: 38px; }
+.analyse-print .analyse-pick { margin-top: 6px; }
+.analyse-layers { margin-top: 9px; font-family: var(--mono); }
+.analyse-layers label i { float: right; color: #9fb0bd; font-style: normal; }
+.analyse-layers input { width: 100%; margin: 6px 0 0; accent-color: #7fa6c4; }
+.analyse-layers th i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; }
 .analyse-solve { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 29px; margin-top: 9px; border: 0; border-radius: 5px; background: #dbe7f0; color: #17222e; font: 590 12px var(--sans); }
 .analyse-solve:hover:not(:disabled) { background: #fff; }
 .analyse-solve:disabled { opacity: 0.4; }

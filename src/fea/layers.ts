@@ -11,7 +11,8 @@ import { surfaceBounds, surfaceVolume } from './voxel.ts';
 export interface PrintProfile {
   /** mm. */
   layer: number;
-  /** Width of one line, mm. */
+  /** Width of the outermost line and of the lines inside it, mm. */
+  outer: number;
   line: number;
   walls: number;
   /** Solid layers. */
@@ -21,6 +22,8 @@ export interface PrintProfile {
   infill: number;
   /** A patch of core smaller than this in a layer is filled solid, mm². PrusaSlicer does this below 70. */
   solidBelow: number;
+  /** How far the lines of skins and core run into the walls, as a share of a line. */
+  overlap: number;
 }
 
 /**
@@ -30,7 +33,15 @@ export interface PrintProfile {
 export const spacing = ({ line, layer }: Pick<PrintProfile, 'line' | 'layer'>) => line - layer * (1 - Math.PI / 4);
 
 /** Three walls of 0.4 mm, five and four layers of 0.2 mm, 15% infill: the plan's example, not a profile of any printer. */
-export const exampleProfile: PrintProfile = { layer: 0.2, line: 0.4, walls: 3, top: 5, bottom: 4, infill: 0.15, solidBelow: 70 };
+export const exampleProfile: PrintProfile = { layer: 0.2, outer: 0.4, line: 0.4, walls: 3, top: 5, bottom: 4, infill: 0.15, solidBelow: 70, overlap: 0.25 };
+
+/**
+ * Creality Ender-3 V3 KE, 0.4 mm nozzle, "0.20mm Standard": OrcaSlicer's own profile, read on 21 December 2026. Its infill is cross hatch.
+ */
+export const enderV3KE: PrintProfile = { layer: 0.2, outer: 0.42, line: 0.45, walls: 2, top: 4, bottom: 4, infill: 0.15, solidBelow: 10, overlap: 0.25 };
+
+/** Thickness of all the walls together, mm. */
+export const wallThickness = (profile: PrintProfile) => (profile.walls ? spacing({ ...profile, line: profile.outer }) + (profile.walls - 1) * spacing(profile) : 0);
 
 /** Rows of a rotation from the part's coordinates to the printer's. The third row is the direction the layers stack in. */
 export type Rotation = [Vec3, Vec3, Vec3];
@@ -44,6 +55,7 @@ export interface Slice {
   z: number;
   /** One of `region` for each square, by rows of y. */
   regions: Uint8Array;
+  columns: number;
 }
 
 export interface LayerPlan {
@@ -55,7 +67,10 @@ export interface LayerPlan {
   layers: number;
   /** mm³ of the part in each region. */
   volume: { wall: number; skin: number; core: number };
-  /** mm³ of plastic: the walls and skins whole, and the core at the infill share. */
+  /**
+   * mm³ of plastic a slicer feeds: the walls and skins whole, the core at the infill share, and what is laid twice at the edge of an infill,
+   * where the lines run into the wall and turn along it.
+   */
   plastic: number;
   /** Volume inside the surface, mm³, to compare the layers with. */
   surfaceVolume: number;
@@ -65,7 +80,8 @@ export interface LayerPlan {
   unsupported: number;
 }
 
-const maxSquares = 4_000_000;
+/** Squares in all the layers together: about ten seconds of work. */
+const maxSquares = 120_000_000;
 
 /** The surface in the printer's coordinates, standing on z = 0. */
 export function turned(surface: Surface, rotation: Rotation): Surface {
@@ -110,13 +126,13 @@ function contours({ positions: p, indices }: Surface, heights: number[]) {
  * Slice a part that is already in the printer's coordinates. `each` gets every layer from the bed up.
  */
 export function sliceLayers(surface: Surface, profile: PrintProfile, check: Clock, each: (slice: Slice, layer: number) => void = () => {}, wanted?: number): LayerPlan {
-  const { layer, line, walls, top, bottom, infill, solidBelow } = profile;
-  if (!(layer > 0.02 && layer <= 2) || !(line > 0.05 && line <= 5)) throw new CadError('Give a layer height from 0.02 to 2 mm and a line width from 0.05 to 5 mm.');
-  if (!(line > layer)) throw new CadError('A line has to be wider than the layer is high.');
+  const { layer, outer, line, walls, top, bottom, infill, solidBelow, overlap } = profile;
+  if (!(layer > 0.02 && layer <= 2) || !([outer, line].every((width) => width > 0.05 && width <= 5))) throw new CadError('Give a layer height from 0.02 to 2 mm and a line width from 0.05 to 5 mm.');
+  if (!(Math.min(outer, line) > layer)) throw new CadError('A line has to be wider than the layer is high.');
   if (![walls, top, bottom].every((n) => Number.isInteger(n) && n >= 0 && n <= 1000) || !(infill >= 0 && infill <= 1)) throw new CadError('Give whole numbers of walls and solid layers, and an infill from 0 to 100%.');
   const { min, max } = surfaceBounds(surface);
   const layers = Math.max(1, Math.round((max[2] - min[2]) / layer));
-  const pixel = wanted ?? Math.max(line / 4, Math.sqrt((max[0] - min[0]) * (max[1] - min[1]) / maxSquares));
+  const pixel = wanted ?? Math.max(line / 4, Math.sqrt((max[0] - min[0]) * (max[1] - min[1]) * layers / maxSquares));
   if (pixel > line) throw new CadError('The part is too large to work out its layers at this line width.');
   const origin: [number, number] = [min[0] - pixel, min[1] - pixel];
   const columns = Math.ceil((max[0] - min[0]) / pixel) + 2, rows = Math.ceil((max[1] - min[1]) / pixel) + 2;
@@ -124,7 +140,9 @@ export function sliceLayers(surface: Surface, profile: PrintProfile, check: Cloc
   const heights = Array.from({ length: layers }, (_, l) => min[2] + (l + 0.5) * layer);
   const lines = contours(surface, heights);
 
-  const wallWidth = walls * spacing(profile), reach = Math.max(wallWidth, line) + pixel;
+  const wallWidth = wallThickness(profile), edge = spacing(profile) + overlap * line, reach = Math.max(wallWidth + edge, line) + pixel;
+  /** Share of a square that lies in the band of an infill that is laid twice. */
+  const banded = (d: number) => Math.min(1, Math.max(0, 0.5 + (wallWidth + edge - d) / pixel));
   /** Distance of each square's middle inside the contour, mm, up to `reach`. Negative outside. */
   function field(l: number) {
     const distance = new Float32Array(size).fill(reach);
@@ -162,6 +180,8 @@ export function sliceLayers(surface: Surface, profile: PrintProfile, check: Cloc
     return found;
   };
   const stack = new Int32Array(size);
+  /** Per square, what is laid twice there. */
+  const twice = { skin: 0, core: 0 };
   const squares = { wall: 0, skin: 0, core: 0 };
   let thin = 0, air = 0;
   // For a skin: how many layers ago the square was last outside, and how many layers until it is outside again.
@@ -184,21 +204,30 @@ export function sliceLayers(surface: Surface, profile: PrintProfile, check: Cloc
       const solid = since[s] <= bottom || roof || above.some((next) => next[s] <= 0);
       squares.wall += wall;
       squares[solid ? 'skin' : 'core'] += inside - wall;
+      twice[solid ? 'skin' : 'core'] += Math.min(inside - wall, banded(d));
       if (d > 0) regions[s] = d < wallWidth ? region.wall : solid ? region.skin : region.core;
     }
     // Small patches of core are filled.
     const small = solidBelow / pixel / pixel, visited = 4;
     for (let start = 0; start < size; start++) {
       if (regions[start] !== region.core) continue;
-      let count = 1;
+      let count = 1, deepest = 0, doubled = 0;
       stack[0] = start;
       regions[start] = visited;
-      for (let i = 0; i < count; i++) for (const next of [stack[i] - 1, stack[i] + 1, stack[i] - columns, stack[i] + columns]) {
-        if (regions[next] !== region.core) continue;
-        regions[next] = visited;
-        stack[count++] = next;
+      for (let i = 0; i < count; i++) {
+        const d = here[stack[i]];
+        deepest = Math.max(deepest, d);
+        doubled += banded(d);
+        for (const next of [stack[i] - 1, stack[i] + 1, stack[i] - columns, stack[i] + columns]) {
+          if (regions[next] !== region.core) continue;
+          regions[next] = visited;
+          stack[count++] = next;
+        }
       }
-      if (count >= small) continue;
+      // A gap under a line wide is closed by wider walls.
+      const gap = deepest - wallWidth < line / 2;
+      if (count >= small && !gap) continue;
+      twice.core -= doubled;
       for (let i = 0; i < count; i++) regions[stack[i]] = region.skin;
       squares.core -= count;
       squares.skin += count;
@@ -210,15 +239,74 @@ export function sliceLayers(surface: Surface, profile: PrintProfile, check: Cloc
       if (d <= pixel || d >= wallWidth - pixel) continue;
       if ((d >= here[s - 1] && d >= here[s + 1] && d - Math.min(here[s - 1], here[s + 1]) > 0.7 * pixel) || (d >= here[s - columns] && d >= here[s + columns] && d - Math.min(here[s - columns], here[s + columns]) > 0.7 * pixel)) thin += 2 * d / pixel;
     }
-    each({ z: (l + 0.5) * layer, regions }, l);
+    each({ z: (l + 0.5) * layer, regions, columns }, l);
   }
+  // A gap that was filled counts its squares whole, which can take a little more from the core than it had.
+  if (squares.core < 0) {
+    squares.skin += squares.core;
+    squares.core = 0;
+  }
+  twice.core = Math.max(0, twice.core);
   const block = pixel * pixel * layer;
   const volume = { wall: squares.wall * block, skin: squares.skin * block, core: squares.core * block };
   return {
     columns, rows, pixel, origin, layers, volume,
-    plastic: volume.wall + volume.skin + infill * volume.core,
+    plastic: volume.wall + volume.skin + twice.skin * block + infill * (volume.core + twice.core * block),
     surfaceVolume: surfaceVolume(surface),
     narrow: squares.wall ? Math.min(1, thin / squares.wall) : 0,
     unsupported: air * pixel * pixel,
   };
+}
+
+/** A slicer's idea of a whole part, small enough to send to the page and to draw. */
+export interface PrintedLayers extends LayerPlan {
+  layer: number;
+  /** Rows of one region: region, row, first column and the column after the last. Those of layer l are from starts[l] to starts[l + 1], counted in fours. */
+  runs: Uint16Array<ArrayBuffer>;
+  starts: Uint32Array<ArrayBuffer>;
+  /** What to add to a height over the bed for the z of the turned part. */
+  low: number;
+}
+
+export function printLayers(surface: Surface, rotation: Rotation, profile: PrintProfile, check: Clock): PrintedLayers {
+  let runs = new Uint16Array(1 << 16), used = 0;
+  const starts = [0];
+  let low = Infinity;
+  for (let i = 0; i < surface.positions.length; i += 3) low = Math.min(low, rotation[2][0] * surface.positions[i] + rotation[2][1] * surface.positions[i + 1] + rotation[2][2] * surface.positions[i + 2]);
+  const place = turned(surface, rotation);
+  const plan = sliceLayers(place, profile, check, ({ regions, columns }) => {
+    for (let s = 0; s < regions.length;) {
+      const row = Math.floor(s / columns), last = (row + 1) * columns;
+      let end = s + 1;
+      while (end < last && regions[end] === regions[s]) end++;
+      if (regions[s]) {
+        if (used + 4 > runs.length) {
+          const more = new Uint16Array(runs.length * 2);
+          more.set(runs);
+          runs = more;
+        }
+        runs.set([regions[s], row, s - row * columns, end - row * columns], used);
+        used += 4;
+      }
+      s = end;
+    }
+    starts.push(used / 4);
+  });
+  return { ...plan, layer: profile.layer, runs: runs.slice(0, used), starts: Uint32Array.from(starts), low };
+}
+
+/** The rotation that puts the side of the part that looks along `down` on the bed, turned about the vertical by `spin` degrees. */
+export function layFlat(down: Vec3, spin = 0): Rotation {
+  const size = Math.hypot(...down);
+  const up = down.map((v) => -v / size) as Vec3;
+  // The part's x stays along the printer's x as far as it can.
+  const start: Vec3 = Math.abs(up[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const dot = start[0] * up[0] + start[1] * up[1] + start[2] * up[2];
+  const flat = start.map((v, k) => v - dot * up[k]);
+  const x = flat.map((v) => v / Math.hypot(...flat)) as Vec3;
+  const y: Vec3 = [up[1] * x[2] - up[2] * x[1], up[2] * x[0] - up[0] * x[2], up[0] * x[1] - up[1] * x[0]];
+  const c = Math.cos((spin * Math.PI) / 180), s = Math.sin((spin * Math.PI) / 180);
+  // Plus zero, so that no axis holds a minus zero.
+  const clean = (v: number) => (Math.abs(v) < 1e-15 ? 0 : v);
+  return [x.map((v, k) => clean(c * v - s * y[k])) as Vec3, x.map((v, k) => clean(s * v + c * y[k])) as Vec3, up.map(clean) as Vec3];
 }

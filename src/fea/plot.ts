@@ -1,4 +1,5 @@
 import type { Vec3 } from '../engine/protocol.ts';
+import { region, type PrintedLayers, type Rotation } from './layers.ts';
 import type { FaceRef } from './study.ts';
 import type { Skin } from './types.ts';
 
@@ -107,4 +108,72 @@ export function forceLines({ centre, normal }: FaceRef, force: Vec3, length: num
   const [u, v] = across(dir);
   const barbs = [u, v].flatMap((side) => [1, -1].map((sign) => along(tip, [dir, -length / 4], [side, sign * length / 9])));
   return [...tail, ...tip, ...barbs.flatMap((barb) => [...tip, ...barb])];
+}
+
+/** What fills a layer: walls, solid layers and infill. */
+export const layerColors = { wall: '#d95926', skin: '#3987e5', core: '#1fa38a' };
+const bodyColor = '#56646f';
+const rgbOf = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+
+/** A point of the printer's coordinates in the part's own. */
+const back = (r: Rotation, x: number, y: number, z: number): Vec3 => [0, 1, 2].map((k) => r[0][k] * x + r[1][k] * y + r[2][k] * z) as Vec3;
+
+/**
+ * A part printed up to a layer: the surface below it in grey, and the layer on top in the colours of what fills it. Nine numbers a triangle,
+ * in the part's own coordinates.
+ */
+export function layerPicture(mesh: { positions: ArrayLike<number>; indices: ArrayLike<number> }, layers: PrintedLayers, rotation: Rotation, at: number) {
+  const top = layers.low + (at + 1) * layers.layer, up = rotation[2];
+  const positions: number[] = [], colors: number[] = [];
+  const grey = rgbOf(bodyColor);
+  for (let t = 0; t < mesh.indices.length; t += 3) {
+    const corners = [0, 1, 2].map((q) => [0, 1, 2].map((k) => mesh.positions[mesh.indices[t + q] * 3 + k]));
+    const [a, b, c] = corners;
+    const u = [0, 1, 2].map((k) => b[k] - a[k]), v = [0, 1, 2].map((k) => c[k] - a[k]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const shade = 0.8 + 0.2 * ((-0.3 * n[0] - 0.45 * n[1] + 0.84 * n[2]) / (norm(n) || 1));
+    // Keep what is under the top of the layer.
+    const over = (p: number[]) => p[0] * up[0] + p[1] * up[1] + p[2] * up[2] - top;
+    const kept: number[][] = [];
+    corners.forEach((p, i) => {
+      const next = corners[(i + 1) % 3], here = over(p), there = over(next);
+      if (here <= 0) kept.push(p);
+      if (here < 0 !== there < 0 && here !== 0 && there !== 0) kept.push(p.map((value, k) => value + (here / (here - there)) * (next[k] - value)));
+    });
+    for (let i = 1; i + 1 < kept.length; i++) for (const p of [kept[0], kept[i], kept[i + 1]]) {
+      positions.push(...p);
+      colors.push(...grey.map((value) => value * shade));
+    }
+  }
+  const fills = { [region.wall]: rgbOf(layerColors.wall), [region.skin]: rgbOf(layerColors.skin), [region.core]: rgbOf(layerColors.core) } as Record<number, number[]>;
+  // A hair above the grey body, so that the two do not flicker.
+  const z = top + 0.02 * layers.layer;
+  // Neighbouring rows end at different places, which leaves hairline cracks unless they overlap a little.
+  const lap = 0.05 * layers.pixel;
+  for (let i = layers.starts[at] * 4; i < layers.starts[at + 1] * 4; i += 4) {
+    const [kind, row, from, to] = layers.runs.subarray(i, i + 4);
+    const x0 = layers.origin[0] + from * layers.pixel, x1 = layers.origin[0] + to * layers.pixel, y0 = layers.origin[1] + row * layers.pixel - lap, y1 = y0 + layers.pixel + 2 * lap;
+    const [p, q, r, s] = [back(rotation, x0, y0, z), back(rotation, x1, y0, z), back(rotation, x1, y1, z), back(rotation, x0, y1, z)];
+    positions.push(...p, ...q, ...r, ...p, ...r, ...s);
+    for (let k = 0; k < 6; k++) colors.push(...fills[kind]);
+  }
+  return { positions: Float32Array.from(positions), colors: Float32Array.from(colors) };
+}
+
+/** The bed under a part, with an arrow along the printer's X and one straight up. */
+export function bedLines(positions: ArrayLike<number>, rotation: Rotation) {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i += 3) for (let k = 0; k < 3; k++) {
+    const v = rotation[k][0] * positions[i] + rotation[k][1] * positions[i + 1] + rotation[k][2] * positions[i + 2];
+    low[k] = Math.min(low[k], v);
+    high[k] = Math.max(high[k], v);
+  }
+  const size = Math.hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]), edge = size / 12, tip = size / 40;
+  const [x0, x1, y0, y1, z] = [low[0] - edge, high[0] + edge, low[1] - edge, high[1] + edge, low[2]];
+  const line = (...points: number[][]) => points.slice(1).flatMap((p, i) => [points[i], p]).flatMap(([a, b, c]) => back(rotation, a, b, c));
+  return [
+    ...line([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], [x0, y0, z]),
+    ...line([x1 - 2 * tip, y0 + tip, z], [x1, y0, z], [x1 - 2 * tip, y0 - tip, z]),
+    ...line([x0, y0, z], [x0, y0, z + size / 5]), ...line([x0 - tip, y0, z + size / 5 - 2 * tip], [x0, y0, z + size / 5], [x0 + tip, y0, z + size / 5 - 2 * tip]),
+  ];
 }

@@ -8,7 +8,7 @@ import type { OpenScadFactory } from '../src/engine/scad.ts';
 import { box } from '../src/fea/fixtures.ts';
 import { autoMagnify, forceLines, probeSkin, rampColor, ramp } from '../src/fea/plot.ts';
 import { solveStudy } from '../src/fea/solve.ts';
-import { checkStudy, faceRef, facing, geometryOf, newStudy, readStudy, studyJob, studyKey, studyProblem, suggestedCell, toggleFace, type Study } from '../src/fea/study.ts';
+import { checkStudy, faceRef, facing, geometryOf, layOnBed, newPrint, newStudy, readStudy, studyJob, studyKey, studyProblem, suggestedCell, toggleFace, type Study } from '../src/fea/study.ts';
 import { fillGrid, fitGrid, surfaceBounds, thinShare } from '../src/fea/voxel.ts';
 import { readProject, readProjectZip, serializeProject, serializeProjectZip } from '../src/project.ts';
 import { loadLibrary } from './libraries.ts';
@@ -48,6 +48,21 @@ test('a study is kept in the project file and the older format, and a project wi
   // A later version is left alone, and bad values fall back.
   assert.equal(readStudy({ ...study, version: 2 }), undefined);
   assert.deepEqual(readStudy({ version: 1, part: 7, held: [{ ...face, area: 'big' }, null], loaded: 'no', force: [1, 2], material: { young: -5, poisson: 0.7 }, cell: -1 }), newStudy());
+  // How it is printed is kept too, and does not make a solved study old.
+  const printed: Study = { ...study, print: { ...newPrint(), down: [0, 1, 0], spin: 30 } };
+  assert.deepEqual(readProjectZip(serializeProjectZip({ ...project, study: printed })).study, printed);
+  assert.equal(studyKey(printed), studyKey(study));
+  assert.deepEqual(readStudy({ ...study, print: { down: [0, 0, 0], spin: 'x', profile: { walls: 3, infill: 15 } } })!.print, { ...newPrint(), profile: { ...newPrint().profile, walls: 3 } });
+});
+
+test('a flat face is laid on the bed, and the force stays with the part', async () => {
+  const { preview } = await build('difference() { cube([60, 40, 10]); translate([30, 20, -1]) cylinder(d = 12, h = 30); }');
+  const loaded = pick(newStudy(), preview, 0, 1, 'loaded');
+  const study = layOnBed(loaded, preview, 0, outer(preview, 2, 1)) as Study;
+  assert.deepEqual(study.print!.down, [0, 0, 1]);
+  assert.deepEqual([study.force, study.loaded], [loaded.force, loaded.loaded]);
+  const mesh = preview.meshes[0], round = [...new Set(mesh.faceOf)].find((index) => !faceRef(mesh, index))!;
+  assert.match(layOnBed(study, preview, 0, round) as string, /curved/);
 });
 
 test('the 100 mm bar, picked face by face: three faces that slide, 100 N, 0.05 mm', async () => {

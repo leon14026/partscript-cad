@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CadError } from '../src/engine/protocol.ts';
 import { box, plateWithHole } from '../src/fea/fixtures.ts';
-import { exampleProfile, region, sliceLayers, spacing, turned, upright, type LayerPlan, type PrintProfile, type Rotation } from '../src/fea/layers.ts';
+import { bedLines, layerPicture } from '../src/fea/plot.ts';
+import { exampleProfile, layFlat, printLayers, region, sliceLayers, spacing, turned, upright, wallThickness, enderV3KE, type LayerPlan, type PrintProfile, type Rotation } from '../src/fea/layers.ts';
 import type { Surface } from '../src/fea/types.ts';
 
 const near = (value: number, expected: number, part: number, what: string) =>
   assert.ok(Math.abs(value - expected) <= part * Math.abs(expected), `${what}: ${value}, expected ${expected} within ${100 * part}%`);
 const free = () => {};
-const w = 3 * spacing(exampleProfile);
+const w = wallThickness(exampleProfile);
 
 /** What fills a point of a layer, x and y in mm. */
 function looker(surface: Surface, profile: PrintProfile = exampleProfile) {
@@ -42,7 +43,10 @@ test('a box has walls, four layers under, five over and a core, by hand', () => 
   near(plan.volume.skin, inner * 9 * 0.2, 2e-3, 'skins');
   near(plan.volume.core, inner * 91 * 0.2, 2e-3, 'core');
   near(total(plan), 24000, 1e-6, 'the whole');
-  near(plan.plastic, 24000 - 0.85 * inner * 18.2, 2e-3, 'plastic');
+  // Lines of skins and core run a quarter of a line into the walls and turn along them, so a band of 0.457 mm is laid twice.
+  const edge = spacing(exampleProfile) + 0.25 * 0.4, ring = inner - (40 - 2 * w - 2 * edge) * (30 - 2 * w - 2 * edge);
+  near(edge, 0.4571, 1e-3, 'the band');
+  near(plan.plastic, 24000 - 0.85 * inner * 18.2 + ring * (1.8 + 0.15 * 18.2), 2e-3, 'plastic');
   assert.equal(plan.unsupported, 0);
   assert.deepEqual([0.5, 1.5].map((x) => at(x, 15, 10)), [region.wall, region.core]);
   assert.deepEqual([0.7, 0.9, 18.9, 19.1].map((z) => at(20, 15, z)), [region.skin, region.core, region.core, region.skin]);
@@ -83,7 +87,48 @@ test('numbers that are not a print are refused', () => {
   const refuse = (profile: Partial<PrintProfile>, message: RegExp) =>
     assert.throws(() => sliceLayers(box([10, 10, 10]), { ...exampleProfile, ...profile }, free), (error: CadError) => message.test(error.message));
   refuse({ layer: 0 }, /layer height/);
-  refuse({ layer: 0.5 }, /wider than the layer/);
+  near(wallThickness(enderV3KE), 0.7842, 1e-3, 'two walls of the Ender-3 V3 KE');
+  refuse({ layer: 0.38, outer: 0.35 }, /wider than the layer/);
   refuse({ walls: 1.5 }, /whole numbers/);
   refuse({ infill: 15 }, /0 to 100%/);
+});
+
+test('a side laid on the bed looks down, and the turn is about the vertical', () => {
+  assert.deepEqual(layFlat([0, 0, -1]), upright);
+  const round = (r: Rotation) => r.map((row) => row.map((v) => Math.round(v * 1e9) / 1e9 + 0));
+  assert.deepEqual(round(layFlat([0, 0, -1], 90)), [[0, -1, 0], [1, 0, 0], [0, 0, 1]]);
+  // On its -X side the part stands along its own x.
+  assert.deepEqual(layFlat([-1, 0, 0])[2], [1, 0, 0]);
+  for (const down of [[1, 2, 3], [0, 0, 1], [-1, 0, 0]] as const) {
+    const r = layFlat([...down], 30), size = Math.hypot(...down);
+    r.forEach((row, i) => r.forEach((other, j) => assert.ok(Math.abs(row.reduce((sum, v, k) => sum + v * other[k], 0) - (i === j ? 1 : 0)) < 1e-12)));
+    down.forEach((v, k) => assert.ok(Math.abs(r[2][k] + v / size) < 1e-12));
+    // Right handed, so nothing is mirrored.
+    assert.ok(r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]) > 0.999);
+  }
+});
+
+test('a layer is drawn on the part in its own coordinates', () => {
+  // 40 x 30 x 20 standing on its -X side: 200 layers along x. After layer 50 it is printed to x = 10.
+  const block = box([40, 30, 20]), rotation = layFlat([-1, 0, 0]);
+  const layers = printLayers(block, rotation, exampleProfile, free);
+  assert.equal(layers.layers, 200);
+  assert.equal(layers.starts.length, 201);
+  const { positions, colors } = layerPicture(block, layers, rotation, 49);
+  assert.equal(positions.length, colors.length);
+  const high = [0, 1, 2].map((k) => Math.max(...Array.from(positions).filter((_, i) => i % 3 === k)));
+  assert.ok(Math.abs(high[0] - 10.004) < 1e-3, `${high}`);
+  // The squares of the layer reach over the edge by less than one of them.
+  assert.ok(high[1] >= 30 && high[1] < 30.15 && high[2] >= 20 && high[2] < 20.15, `${high}`);
+  // What lies on the layer is as large as the layer.
+  let area = 0;
+  for (let i = 0; i < positions.length; i += 9) {
+    if (![0, 3, 6].every((k) => positions[i + k] > 10.003)) continue;
+    const [a, b] = [3, 6].map((q) => [1, 2].map((k) => positions[i + q + k] - positions[i + k]));
+    area += Math.abs(a[0] * b[1] - a[1] * b[0]) / 2;
+  }
+  // Rows overlap by a tenth.
+  near(area / 1.1, 600, 0.02, 'the layer');
+  const bed = bedLines(block.positions, rotation).filter((_, i) => i % 3 === 0);
+  assert.ok(Math.abs(Math.min(...bed)) < 1e-9 && Math.max(...bed) > 5);
 });

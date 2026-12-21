@@ -4,16 +4,16 @@ import type { ModelPreview, PartSurface, Vec3 } from '../engine/protocol.ts';
 import { CadError } from '../engine/protocol.ts';
 import { FeaClient } from '../fea/client.ts';
 import { autoMagnify, fixtureLines, forceLines, movedPositions, probeSkin, ramp, skinColors, studyColors, type SkinHit } from '../fea/plot.ts';
-import { checkStudy, facing, newStudy, partProblem, studyJob, studyKey, studyProblem, suggestedCell, toggleFace, type FaceRef, type Hold, type Study } from '../fea/study.ts';
+import { checkStudy, facing, layOnBed, newStudy, partProblem, studyJob, studyKey, studyProblem, suggestedCell, toggleFace, type FaceRef, type Hold, type Study } from '../fea/study.ts';
 import type { FeaProgress, StudyResult } from '../fea/types.ts';
 import type { Hit } from '../picking.ts';
+import { NumberField, text } from './fields.tsx';
+import { usePrint } from './PrintSetup.tsx';
 import type { StudyView } from './viewer.ts';
 
 /** The Analyse tool (docs/PLAN.md, Phase 18): the faces, the force and the material of a study, and what the solver found. */
 
 const empty = newStudy();
-const plain = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4, useGrouping: false });
-const text = (value: number) => (Math.abs(value) < 1e-9 ? '0' : Math.abs(value) < 1e-4 ? value.toExponential(2) : plain.format(value));
 const length = (v: Vec3) => Math.hypot(...v);
 
 export function statusText({ stage, iteration }: FeaProgress) {
@@ -21,24 +21,6 @@ export function statusText({ stage, iteration }: FeaProgress) {
   if (stage === 'setup') return 'Setting up the solver…';
   if (stage === 'check') return 'Checking the answer…';
   return `Solving, step ${iteration}…`;
-}
-
-/** A number box that keeps what is typed until it is a value it can take. */
-function NumberField({ label, unit, value, placeholder, min, onChange }: { label: string; unit?: string; value: number | null; placeholder?: string; min?: number; onChange(value: number | null): void }) {
-  const [typed, setTyped] = useState<string | null>(null);
-  return (
-    <label className="analyse-number"><span>{label}</span>
-      <input type="number" step="any" min={min} placeholder={placeholder} value={typed ?? value ?? ''}
-        onChange={(event) => {
-          setTyped(event.currentTarget.value);
-          const next = event.currentTarget.valueAsNumber;
-          if (Number.isFinite(next) && (min === undefined || next > min)) onChange(next);
-          else if (event.currentTarget.value === '' && placeholder !== undefined) onChange(null);
-        }}
-        onBlur={() => setTyped(null)}/>
-      {unit && <i>{unit}</i>}
-    </label>
-  );
 }
 
 /** A row of x, y, z and their total. Under a two-thousandth of `of`, which is the total unless it is given, a number is the solver's rounding and reads 0. */
@@ -66,7 +48,7 @@ interface AnalyseProps {
 
 export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: AnalyseProps) {
   const [client] = useState(() => new FeaClient());
-  const [role, setRole] = useState<'held' | 'loaded'>('held');
+  const [role, setRole] = useState<'held' | 'loaded' | 'bed'>('held');
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [previous, setPrevious] = useState<Answer | null>(null);
   const [plotOn, setPlotOn] = useState(true);
@@ -122,31 +104,51 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
   const auto = shown ? autoMagnify(diagonal, shown.result.maxDisplacement) : 1;
   const scale = magnify ?? auto;
   const plotting = !!skin && plotOn;
+  // The one part of a model needs no pick before its layers can be shown.
+  const printed = part >= 0 ? part : model?.assembly.parts.length === 1 ? 0 : -1;
+  const printMesh = model && printed >= 0 ? model.meshes[model.partMesh[printed]] : undefined;
+  const print = usePrint({
+    mesh: printMesh, part: printed, print: study.print, density: study.material.density, stale, picking: role === 'bed', covered: plotting,
+    onPick: () => pickFor(role === 'bed' ? 'held' : 'bed'),
+    onShow: () => {
+      if (role === 'bed') setRole('held');
+      setPlotOn(false);
+    },
+    onChange: (next) => onStudy({ ...study, print: next }),
+    onSurface,
+  });
   const colors = useMemo(() => (skin && shown ? skinColors(skin, shown.result.maxDisplacement) : undefined), [skin, shown]);
 
   const view = useMemo((): StudyView | undefined => {
-    if (!open || !model || part < 0) return undefined;
+    if (!open || !model || printed < 0) return undefined;
     const moved = plotting ? shown!.result.loadedFaces[0].map((v) => v * scale) as Vec3 : undefined;
     return {
-      model, part,
+      model, part: printed,
       faces: [...study.held.map(({ index }) => ({ index, color: studyColors.held })), ...study.loaded.map(({ index }) => ({ index, color: studyColors.loaded }))],
       lines: [
         { points: Float32Array.from(study.held.flatMap((face) => fixtureLines(face, diagonal / 18))), color: studyColors.held },
         { points: Float32Array.from(study.loaded.flatMap((face) => forceLines(face, study.force, diagonal / 6, moved))), color: studyColors.loaded },
+        ...print.lines,
       ],
-      plot: plotting ? { positions: movedPositions(skin!, scale), colors: colors! } : undefined,
+      plot: plotting ? { positions: movedPositions(skin!, scale), colors: colors! } : print.plot,
       dot: plotting && probe ? probe.at.map((v, k) => v + scale * probe.movement[k]) as Vec3 : undefined,
     };
-  }, [open, model, part, study, plotting, shown, scale, colors, skin, probe, diagonal]);
+  }, [open, model, printed, print.plot, print.lines, study, plotting, shown, scale, colors, skin, probe, diagonal]);
 
   function change(next: Partial<Study>) {
     setError(null);
     onStudy({ ...study, ...next });
   }
 
+  function pickFor(next: 'held' | 'loaded' | 'bed') {
+    setRole(next);
+    setPlotOn(false);
+    print.hide();
+  }
+
   function onPick(hit: Hit | undefined) {
     if (!hit || !model) return;
-    const next = toggleFace(study, model, hit.part, hit.index, role);
+    const next = role === 'bed' ? layOnBed(study, model, hit.part, hit.index) : toggleFace(study, model, hit.part, hit.index, role);
     if (typeof next === 'string') setError(next);
     else {
       setError(null);
@@ -155,21 +157,17 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
   }
 
   function onSight(origin: Vec3, dir: Vec3) {
-    if (skin) setProbe(probeSkin(skin, scale, origin, dir) ?? null);
+    if (skin && plotting) setProbe(probeSkin(skin, scale, origin, dir) ?? null);
   }
 
   const single = model?.assembly.parts.length === 1 ? partProblem(model.meshes[model.partMesh[0]]) : undefined;
   const todo = studyProblem(study);
-  const pickFor = (next: 'held' | 'loaded') => {
-    setRole(next);
-    setPlotOn(false);
-  };
 
   const faceList = (faces: FaceRef[], which: 'held' | 'loaded') => (
     <div className="analyse-faces">
-      <button type="button" className="analyse-pick" aria-pressed={role === which && !plotting} onClick={() => pickFor(which)}>
+      <button type="button" className="analyse-pick" aria-pressed={role === which && !view?.plot} onClick={() => pickFor(which)}>
         <i style={{ background: studyColors[which] }} aria-hidden="true"/>{which === 'held' ? 'Fixed faces' : 'Loaded faces'}
-        <span>{role === which && !plotting ? 'click the part' : 'pick'}</span>
+        <span>{role === which && !view?.plot ? 'click the part' : 'pick'}</span>
       </button>
       {faces.map((face, i) => (
         <div className="analyse-face" key={face.index}>
@@ -191,7 +189,7 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
     <section className="measure-card analyse-card" aria-label="Analyse">
       <header>
         <Weight size={14}/><strong>Analyse</strong>
-        <button type="button" className="measure-clear" disabled={!saved} onClick={() => onStudy(undefined)}><X size={12}/> Clear</button>
+        <button type="button" className="measure-clear" disabled={!saved} onClick={() => onStudy(study.print && (study.held.length || study.loaded.length) ? { ...newStudy(), print: study.print } : undefined)}><X size={12}/> Clear</button>
         {shown && <button type="button" className="analyse-summary" title="Go to the numbers" onClick={() => results.current?.scrollIntoView({ block: 'start' })}>
           Moves up to {text(shown.result.maxDisplacement)} mm <span>numbers</span>
         </button>}
@@ -215,6 +213,7 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
           <NumberField label="Brick size" unit="mm" min={0} value={study.cell} placeholder={cell === null ? 'auto' : text(cell)} onChange={(value) => change({ cell: value })}/>
           <p className="measure-hint">The starting numbers are round ones for solid PLA, not a measured filament. Smaller bricks are more accurate and slower.</p>
         </details>
+        {print.section}
         {status !== null
           ? <button type="button" className="analyse-solve" onClick={() => client.cancel()}><Square size={12}/> Cancel analysis</button>
           : <button type="button" className="analyse-solve" disabled={!!todo || part < 0 || stale} onClick={() => void solve()}><Play size={12}/> Solve</button>}

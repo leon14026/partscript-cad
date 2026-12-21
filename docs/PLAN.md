@@ -31,7 +31,7 @@ Phases 1 and 2 come first, in that order. After them, phases 3 to 7 are independ
 
 - **Phase 17, the structural solver, is built and checked (21 December 2026) and merged into `main`.** It passes the plan's thresholds, and the owner's laptop solves its largest study in 4.9 s. What was built and measured is under Phase 17.
 - **Phase 18, the Analyse tool, is built, checked and published with the owner's yes (21 December 2026).** The owner set up the bar on the live site the same day and read 0.05 mm.
-- **Phase 19 is started (21 December 2026) on `fea/phase-19`.** The layers are worked out and compared with a slicer. The print direction, the preview of a layer cut and the material directions are not built.
+- **Phase 19 is started (21 December 2026) on `fea/phase-19`.** The layers, the side on the bed and the preview of a layer cut are built and compared with a slicer. The material directions, shares of a brick at the borders and the check under grid shifts are not built, and the solver does not use the layers yet.
 - **Phases 20–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
 
 - **Phase 1: done (17 November 2026).** Differences from the text below, so later phases read true: `BuiltModel.solids` is now `BuiltModel.entries` (each an exact solid or a faceted mesh, see `CachedSolid` in `build.ts`). `unsupported()` returns a descriptive reason, for example `hull`, `scale` or `cylinder with $fn`. `meshToSolid` in `solid.ts` uses `sew` and `makeSolid` per shell, not `sewAndSolidify` (F18). `summary.ts` holds the sentence about faceted parts. The tests are `test/mesh.test.ts` and `test/faceted.test.ts`.
@@ -1458,18 +1458,33 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 
 **Acceptance**
 
-- [ ] Compare box, thin rib, through-hole and stepped roof layers against slicer previews. Fractions sum to one inside the part. Solid thin sections have zero sparse core. Rotating the build changes the layers while the force stays fixed.
-- [ ] Compare predicted material volume with sliced extrusion excluding supports and purge, then weigh prints when available. Proposed mass error target is 5%. Record deviations and reject unsupported cases.
+- [ ] Compare box, thin rib, through-hole and stepped roof layers against slicer previews. Fractions sum to one inside the part. Solid thin sections have zero sparse core. Rotating the build changes the layers while the force stays fixed. *(21 December 2026: tested, and the volumes of each region agree with the slicer. The pictures of single layers are not compared yet.)*
+- [ ] Compare predicted material volume with sliced extrusion excluding supports and purge, then weigh prints when available. Proposed mass error target is 5%. Record deviations and reject unsupported cases. *(21 December 2026: within 5% of PrusaSlicer, F64. No print is weighed yet.)*
 
 ### What is built so far
 
 - **`src/fea/layers.ts`** (pure): `turned` puts a part in the printer's coordinates, and `sliceLayers` gives each layer as squares of wall, skin, core or nothing, with the volumes. It works on the distance to the contour and not on offset paths, so it needs no polygon library and nothing is counted twice. Tests are in `test/layers.test.ts`.
+- **Print and layers in the Analyse panel** (`src/components/PrintSetup.tsx`): the side on the bed, the turn, the profile, a slider through the layers, the volumes and the grams. The setup is `print` in the study, still version 1. It is not part of `studyKey`, because Solve does not use it yet: add it there when it does. The layers are worked out in `src/fea/layers.worker.ts` and drawn by `layerPicture`.
+- **Not built:** step 3's shares of a brick at the borders and stiffness under grid shifts, step 4's directions and the record of nozzle temperature, speed and cooling.
 
 ### Facts (21 December 2026)
 
 - **F61. Three lines of 0.4 mm are not 1.2 mm.** At 0.2 mm high they lie 0.357 mm apart (width less height × (1 − π/4)), so the wall is 1.07 mm. With this the wall volume is within 0.3% of PrusaSlicer 2.7.2 on five of six parts, and 2.7% over on a 2 mm rib. Step 3 above has the nominal 1.2 mm.
-- **F62. All the plastic, against PrusaSlicer 2.7.2** (all lines 0.4 mm, 0.2 mm layers, three walls, five and four solid layers, 15% gyroid, no skirt): box −4.1%, 2 mm rib +2.7%, 3 mm rib −5.3%, plate with a hole −3.1%, stepped roof −4.8%, slope −6.3%. So two of six miss the 5% target. The walls agree, and the skins and core come out about 6 to 8% low on the box. The slicer lets its infill lines run into the walls. This is probably most of the difference, but it is not proven. No correction is fitted yet.
+- **F62. All the plastic, against PrusaSlicer 2.7.2, first try**, with every region counted once: box −4.1%, slope −6.3%, skins and core 6 to 8% low. Superseded by F64.
 - **F63. A slicer fills small patches of core.** PrusaSlicer does so below 70 mm² in a layer. Without this rule the 3 mm rib was 18% low. Other slicers use other limits, so it is part of the profile.
+
+- **F64. The lines of skins and infill lay plastic twice at their edge.** They run a share of a line into the walls (`overlap`, a quarter) and turn along them, one line spacing. Counting that band twice, and closing gaps of core under half a line, brings all of six parts at three settings within 5% of PrusaSlicer 2.7.2, without supports or skirt. This is a model of what the slicer does, not a fitted factor.
+
+  | Part | Ender-3 V3 KE numbers, 15% gyroid | 4 walls, 25% grid | 0.4 mm lines, 3 walls, 15% grid |
+  | --- | --- | --- | --- |
+  | Box | +2.1% | +1.6% | −0.8% |
+  | 2 mm rib | +4.1% | +2.6% | +2.7% |
+  | 3 mm rib | +1.8% | +1.9% | −2.7% |
+  | Plate with a hole | −0.7% | +1.5% | +0.8% |
+  | Stepped roof | +1.3% | +1.0% | −1.1% |
+  | Slope | +3.9% | −0.6% | −0.3% |
+
+- **F65. The owner prints on a Creality Ender-3 V3 KE** with the standard 0.4 mm nozzle, in PLA, Elegoo Rapid PETG and Creality CR-PETG. The starting profile is OrcaSlicer's own "0.20mm Standard" for this printer: 0.42 mm outer lines, 0.45 mm others, 2 walls, 4 and 4 solid layers, 15% cross hatch, cores under 10 mm² filled. PrusaSlicer 2.7.2 has no cross hatch, so that pattern is not checked, and OrcaSlicer itself could not be run here.
 
 ## Phase 20. Calibrate stiffness with a bench fixture (proposed)
 

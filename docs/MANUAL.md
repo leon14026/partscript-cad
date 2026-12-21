@@ -682,6 +682,14 @@ cube([100, 10, 10]);
 
 Hold the three faces at −X, −Y and −Z, set each of them to **can slide**, load the +X face, and give 100 N in X and 0 in Y and Z. **Loaded** reads 0.05 in X.
 
+**Print and layers.** This part of the panel shows how a slicer would fill the part. It needs no fixed or loaded faces. **Solve does not use it yet**: it still takes the part as solid.
+
+1. Press **Side on the bed** and click the flat face the part is printed on. Until you do, it is the side at the bottom of the drawing. The grey outline is the bed, one arrow points up, away from it, and the other points along the X of the printer. **Turn on the bed** spins the part on it. The force stays with the part and does not turn.
+2. Set the layer height, line widths, walls, solid layers and infill as they are in your slicer. They start at the standard 0.20 mm profile of the Creality Ender-3 V3 KE with a 0.4 mm nozzle.
+3. Press **Show layers** and move the slider. Orange is walls, blue is solid layers and green is infill. When the part is printed on another side than the bottom, turn the view to look from where the up arrow points.
+
+The panel gives the plastic in grams, from the density under **Material and bricks**, without supports, skirt or purge. On six test parts at three settings it was within 5% of PrusaSlicer. It also says when walls are too thin for their lines, and how much is printed over air. Compare the grams with your slicer: when they differ by much more than 5%, look for a setting that is not the same.
+
 **After an edit.** The study is saved with the project. When you run changed code, the page looks for the same faces again by their place, direction and area. A face that changed, such as one with a wider hole through it, is dropped and the card says so. Results of the old shape are not shown.
 
 **What it does not do yet.**

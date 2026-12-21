@@ -1,4 +1,5 @@
 import type { ModelPreview, PartMesh, Vec3 } from '../engine/protocol.ts';
+import { enderV3KE, type PrintProfile } from './layers.ts';
 import type { Axes, Material, StudyJob, Support, Surface } from './types.ts';
 
 /**
@@ -33,6 +34,51 @@ export interface Study {
   material: Material;
   /** Brick size, mm. Null lets the page choose. */
   cell: number | null;
+  /** How the part is printed. Absent until it is changed. */
+  print?: PrintSetup;
+}
+
+export interface PrintSetup {
+  /** The direction of the part that lies on the bed. */
+  down: Vec3;
+  /** Degrees about the vertical. */
+  spin: number;
+  profile: PrintProfile;
+}
+
+export const newPrint = (): PrintSetup => ({ down: [0, 0, -1], spin: 0, profile: { ...enderV3KE } });
+
+function readPrint(value: unknown): PrintSetup | undefined {
+  if (!isRecord(value)) return undefined;
+  const fallback = newPrint();
+  const down = readPoint(value.down);
+  const saved = isRecord(value.profile) ? value.profile : {};
+  const whole = (name: 'walls' | 'top' | 'bottom') => Math.round(finite(saved[name], fallback.profile[name], 0, 1000));
+  return {
+    down: down && Math.hypot(...down) > 1e-6 ? down : fallback.down,
+    spin: finite(value.spin, 0, -360, 360),
+    profile: {
+      layer: finite(saved.layer, fallback.profile.layer, 0.02, 2),
+      outer: finite(saved.outer, fallback.profile.outer, 0.05, 5),
+      line: finite(saved.line, fallback.profile.line, 0.05, 5),
+      walls: whole('walls'), top: whole('top'), bottom: whole('bottom'),
+      infill: finite(saved.infill, fallback.profile.infill, 0, 1),
+      solidBelow: finite(saved.solidBelow, fallback.profile.solidBelow, 0),
+      overlap: finite(saved.overlap, fallback.profile.overlap, 0, 1),
+    },
+  };
+}
+
+/** Lay a flat face on the bed. Returns the new study, or why it cannot be done. */
+export function layOnBed(study: Study, model: ModelPreview, part: number, index: number): Study | string {
+  const mesh = model.meshes[model.partMesh[part]];
+  const { name } = model.assembly.parts[part];
+  if ((study.held.length || study.loaded.length) && study.part !== name) return `The faces picked so far are on "${study.part}". One study is about one part. Clear them to analyse "${name}".`;
+  const face = partProblem(mesh) ?? faceRef(mesh, index) ?? 'That face is curved. Pick a flat face.';
+  if (typeof face === 'string') return face;
+  // Rounding in the mesh would tilt the part by nothing that matters, but upright should be exactly upright.
+  const down = face.normal.map((v) => (Math.abs(v) < 1e-6 ? 0 : Math.abs(v) > 1 - 1e-6 ? Math.sign(v) : v)) as Vec3;
+  return { ...study, part: name, geometry: geometryOf(mesh), print: { ...(study.print ?? newPrint()), down } };
 }
 
 /** Round numbers for solid PLA. Not measured on any filament, and the page says so. */
@@ -57,6 +103,7 @@ export function readStudy(value: unknown): Study | undefined {
   if (!isRecord(value) || value.version !== 1 || (value.frame !== undefined && value.frame !== 'part')) return undefined;
   const fallback = newStudy();
   const material = isRecord(value.material) ? value.material : {};
+  const print = readPrint(value.print);
   const list = (items: unknown) => (Array.isArray(items) ? items.slice(0, 50) : []);
   return {
     version: 1,
@@ -75,6 +122,7 @@ export function readStudy(value: unknown): Study | undefined {
       density: finite(material.density, fallback.material.density, 1e-6),
     },
     cell: typeof value.cell === 'number' && value.cell > 0 && Number.isFinite(value.cell) ? value.cell : null,
+    ...(print && { print }),
   };
 }
 

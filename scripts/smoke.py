@@ -1275,8 +1275,31 @@ with sync_playwright() as p:
             problems.append(f'{name}: the study should come back after a reload: {card.inner_text()!r}')
         elif (moved := solved()) != '0.05':
             problems.append(f'{name}: the reopened study gives {moved}')
+        # The layers (Phase 19): 100 x 10 x 10 at 0.2 mm is 50 layers, and 500 when it stands on its +X side.
+        faces = card.locator('.analyse-face').count()
+        card.locator('.analyse-print summary').click()
+        show = card.get_by_role('button', name='Show layers')
+        layers = card.locator('.analyse-layers')
+        plain = picture()
+        show.click()
+        layers.wait_for(timeout=60000)
+        if 'Layer 26 of 50' not in layers.inner_text():
+            problems.append(f'{name}: the bar should have 50 layers: {layers.inner_text()!r}')
+        middle = picture()
+        tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}layers.png")
+        card.get_by_label('Layer shown').fill('2')
+        if middle == plain or picture() == middle:
+            problems.append(f'{name}: the layers should be drawn, each its own')
+        card.locator('.analyse-pick', has_text='Side on the bed').click()
+        tab.click('button[title="Isometric view"]')
+        tab.wait_for_timeout(300)
+        tab.mouse.click(*at(100, 5, 5, front))
+        show.click()
+        layers.wait_for(timeout=60000)
+        if 'of 500' not in layers.inner_text() or card.locator('.analyse-face').count() != faces:
+            problems.append(f'{name}: on its end the bar should have 500 layers and keep its faces: {layers.inner_text()!r}')
         # A build during a solve: the late answer is not shown, and the faces that changed are named.
-        card.locator('summary').click()
+        card.locator('summary', has_text='Material').click()
         card.get_by_label('Brick size').fill('0.25')
         solve.click()
         tab.wait_for_function("/Filling|Setting|Solving/.test(document.querySelector('.analyse-card [role=status]').textContent)", timeout=30000)
