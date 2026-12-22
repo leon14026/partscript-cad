@@ -1,6 +1,6 @@
 import type { Vec3 } from '../engine/protocol.ts';
 import { brickBlocks, brickStiffness, pointDiagonals } from './brick.ts';
-import type { Filling } from './voxel.ts';
+import { coreBrick, type Filling } from './voxel.ts';
 
 /** Bricks, their nodes and their stiffness on one grid. Multigrid keeps one for each grid it uses. */
 export interface Level {
@@ -10,8 +10,10 @@ export interface Level {
   cellAt: Int32Array;
   /** The eight nodes of each brick. */
   corners: Int32Array;
-  /** For each brick, its place in `parts` when it is partly full, or -1. */
+  /** For each brick, its place in `parts` when it is partly full, -1 when it is full, or `coreBrick`. */
   partOf: Int32Array;
+  /** Stiffness of a core brick as a share of a full one. */
+  core: number;
   /** The share of a brick's volume at each of its eight integration points (1/8 each in a full brick). */
   parts: Float64Array;
   material: Float64Array;
@@ -26,7 +28,7 @@ export interface Level {
   inverse: Float64Array;
 }
 
-export function buildLevel({ fill: fullFill, partOf: fullPartOf, parts }: Filling, n: Vec3, h: Vec3, material: Float64Array): Level {
+export function buildLevel({ fill: fullFill, partOf: fullPartOf, parts, core = 1 }: Filling, n: Vec3, h: Vec3, material: Float64Array): Level {
   const [nx, ny, nz] = n;
   let count = 0;
   for (let at = 0; at < fullFill.length; at++) if (fullFill[at] > 0) count++;
@@ -58,12 +60,12 @@ export function buildLevel({ fill: fullFill, partOf: fullPartOf, parts }: Fillin
   for (let c = 0; c < count; c++) for (let q = 0; q < 8; q++) for (let a = 0; a < 3; a++) {
     const i = q * 3 + a;
     let sum = 0;
-    if (partOf[c] < 0) sum = stiffness[i * 25];
+    if (partOf[c] < 0) sum = stiffness[i * 25] * (partOf[c] === coreBrick ? core : 1);
     else for (let g = 0; g < 8; g++) sum += parts[partOf[c] * 8 + g] * atPoint[g * 24 + i];
     inverse[corners[c * 8 + q] * 3 + a] += sum;
   }
   for (let i = 0; i < inverse.length; i++) inverse[i] = 1 / inverse[i];
-  return { n, h, cellAt, corners, partOf, parts, material, nodes, lattice, nodeAt, blocks: brickBlocks(stiffness), held: new Uint8Array(nodes * 3), inverse };
+  return { n, h, cellAt, corners, partOf, core, parts, material, nodes, lattice, nodeAt, blocks: brickBlocks(stiffness), held: new Uint8Array(nodes * 3), inverse };
 }
 
 /** Mark the held degrees of freedom. Call it once, after the level is built. */
@@ -116,7 +118,8 @@ function pointProduct({ parts, material: d, h }: Level) {
 
 /** out = K u over all degrees of freedom, brick by brick, with no matrix stored. */
 export function stiffnessTimes(level: Level, u: Float64Array, out: Float64Array) {
-  const { corners, partOf, blocks: B } = level;
+  const { corners, partOf, blocks: full, core } = level;
+  const soft = full.map((v) => v * core);
   const t = new Float64Array(24);
   const partlyFull = pointProduct(level);
   out.fill(0);
@@ -131,7 +134,7 @@ export function stiffnessTimes(level: Level, u: Float64Array, out: Float64Array)
       t[s + 4] = b0 - b4; t[s + 5] = b1 - b5; t[s + 6] = b2 - b6; t[s + 7] = b3 - b7;
     }
     if (partOf[c] >= 0) partlyFull(t, partOf[c] * 8);
-    else for (let g = 0, k = 0; g < 8; g++, k += 9) {
+    else for (let g = 0, k = 0, B = partOf[c] === coreBrick ? soft : full; g < 8; g++, k += 9) {
       const x = g ^ 1, y = 8 + (g ^ 2), z = 16 + (g ^ 4);
       const p = t[x], q = t[y], r = t[z];
       t[x] = B[k] * p + B[k + 1] * q + B[k + 2] * r;

@@ -198,11 +198,16 @@ export function fitGrid({ min, max }: { min: Vec3; max: Vec3 }, cell: number, sh
 export interface Filling {
   /** How full each brick of the box is, 0 to 1. */
   fill: Float32Array<ArrayBuffer>;
-  /** For a brick that is partly full, its place in `parts`. -1 for a full or an empty one. */
+  /** For a brick that is partly full, its place in `parts`. -1 for a full or an empty one, and `coreBrick` for one full of a print's core. */
   partOf: Int32Array<ArrayBuffer>;
+  /** Stiffness of a print's core as a share of the material's. */
+  core?: number;
   /** Eight numbers for each partly full brick: the share of the brick's volume that each of its integration points stands for. */
   parts: Float64Array<ArrayBuffer>;
 }
+
+/** In `partOf`: a brick with nothing but core. There are many, and one number says all about them. */
+export const coreBrick = -2;
 
 /** Where the integration points of a brick sit along each side, from 0 to 1. */
 const near = 0.5 - Math.sqrt(1 / 12), far = 1 - near;

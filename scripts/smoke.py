@@ -1298,6 +1298,16 @@ with sync_playwright() as p:
         layers.wait_for(timeout=60000)
         if 'of 500' not in layers.inner_text() or card.locator('.analyse-face').count() != faces:
             problems.append(f'{name}: on its end the bar should have 500 layers and keep its faces: {layers.inner_text()!r}')
+        # As printed, standing on its end: 2 walls all round and soft infill. By hand 100 x 100 / (2000 A) with A = 100 - 0.9775 x 8.432² = 30.5 mm²: 0.164 mm.
+        card.locator('.analyse-print summary').click()
+        card.get_by_label('Take the part as').select_option('printed')
+        if card.locator('.analyse-results').count():
+            problems.append(f'{name}: the answer of the solid part should go when it is taken as printed')
+        moved = solved()
+        if not 0.145 < float(moved) < 0.175:
+            problems.append(f'{name}: the printed bar should lengthen by about 0.16 mm, the card says {moved}')
+        tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}printed.png")
+        card.get_by_label('Take the part as').select_option('solid')
         # A build during a solve: the late answer is not shown, and the faces that changed are named.
         card.locator('summary', has_text='Material').click()
         card.get_by_label('Brick size').fill('0.25')

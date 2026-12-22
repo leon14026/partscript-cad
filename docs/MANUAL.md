@@ -654,7 +654,7 @@ allow_overlap(): give two part names in quotes, for example allow_overlap("shaft
 
 Press **Analyse** in the preview toolbar to see how far one part bends under a force. You say which faces are held and which are pushed, and the page works out the movement of the whole part and draws it.
 
-**It treats the part as solid plastic, the same in every direction.** It does not know about layers, walls or infill yet, so a print moves more than it says. It gives no stress and does not say whether the part breaks. Compare designs with it, and test a part that matters.
+**It treats the part as solid plastic, the same in every direction,** unless you choose **as printed** (below). A print with infill moves more than a solid part. It gives no stress and does not say whether the part breaks. Compare designs with it, and test a part that matters.
 
 1. **Pick the fixed faces.** Click a face of the part, flat or round, such as the wall of a screw hole. It turns green. Click it again to take it out.
 2. **Pick the loaded faces.** Press **Loaded faces** and click where the force acts. An arrow shows its direction.
@@ -684,13 +684,18 @@ cube([100, 10, 10]);
 
 Hold the three faces at −X, −Y and −Z, set each of them to **can slide**, load the +X face, and give 100 N in X and 0 in Y and Z. **Loaded** reads 0.05 in X.
 
-**Print and layers.** This part of the panel shows how a slicer would fill the part. It needs no fixed or loaded faces. **Solve does not use it yet**: it still takes the part as solid.
+**Print and layers.** This part of the panel shows how a slicer would fill the part. It needs no fixed or loaded faces. Solve uses it when **Take the part as** is set to **as printed**.
 
 1. Press **Side on the bed** and click the flat face the part is printed on. Until you do, it is the side at the bottom of the drawing. The grey outline is the bed, one arrow points up, away from it, and the other points along the X of the printer. **Turn on the bed** spins the part on it. The force stays with the part and does not turn.
 2. Set the layer height, line widths, walls, solid layers and infill as they are in your slicer. They start at the standard 0.20 mm profile of the Creality Ender-3 V3 KE with a 0.4 mm nozzle.
 3. Press **Show layers** and move the slider. Orange is walls, blue is solid layers and green is infill. When the part is printed on another side than the bottom, turn the view to look from where the up arrow points.
 
 The panel gives the plastic in grams, from the density under **Material and bricks**, without supports, skirt or purge. On six test parts at three settings it was within 5% of PrusaSlicer. It also says when walls are too thin for their lines, and how much is printed over air. Compare the grams with your slicer: when they differ by much more than 5%, look for a setting that is not the same.
+
+**As printed.** Set **Take the part as** to **as printed**, and Solve gives walls and solid layers the stiffness under **Material and bricks**, and the infill a much lower one. **Infill stiffness** is that lower one, as a share of solid plastic. Left empty it is the square of the infill share, 2.25% for 15%, which is a rule for foams and not a measurement. So use it to compare designs, print directions and numbers of walls, and do not trust the millimetres.
+
+- All the plastic has one stiffness. That layers part more easily than lines is not in it, so a part that is pulled across its layers looks too stiff.
+- It takes longer than a solid part of the same brick size, so the page starts with fewer bricks.
 
 **After an edit.** The study is saved with the project. When you run changed code, the page looks for the same faces again by their place, direction and area. A face that changed, such as one with a wider hole through it, is dropped and the card says so. Results of the old shape are not shown.
 

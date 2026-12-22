@@ -52,6 +52,15 @@ test('a study is kept in the project file and the older format, and a project wi
   const printed: Study = { ...study, print: { ...newPrint(), down: [0, 1, 0], spin: 30 } };
   assert.deepEqual(readProjectZip(serializeProjectZip({ ...project, study: printed })).study, printed);
   assert.equal(studyKey(printed), studyKey(study));
+  // Once Solve uses it, it does.
+  const solving: Study = { ...printed, print: { ...printed.print!, solve: true, core: 0.1 } };
+  assert.deepEqual(readProjectZip(serializeProjectZip({ ...project, study: solving })).study, solving);
+  assert.notEqual(studyKey(solving), studyKey(printed));
+  const surface = box([1, 1, 1]);
+  assert.equal(studyJob(printed, surface, 1).print, undefined);
+  assert.equal(studyJob(solving, surface, 1).print!.core, 0.1);
+  // Unmeasured, 15% infill counts as 0.15² of the plastic.
+  near(studyJob({ ...solving, print: { ...solving.print!, core: null } }, surface, 1).print!.core, 0.0225, 1e-9, 'the guess');
   assert.deepEqual(readStudy({ ...study, print: { down: [0, 0, 0], spin: 'x', profile: { walls: 3, infill: 15 } } })!.print, { ...newPrint(), profile: { ...newPrint().profile, walls: 3 } });
 });
 

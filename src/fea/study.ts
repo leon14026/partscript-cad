@@ -1,6 +1,7 @@
 import type { ModelPreview, PartMesh, Vec3 } from '../engine/protocol.ts';
 import { eigen } from './boundary.ts';
-import { enderV3KE, type PrintProfile } from './layers.ts';
+import { enderV3KE, layFlat, type PrintProfile } from './layers.ts';
+import { leastCore } from './mix.ts';
 import type { Axes, Material, StudyJob, Support, Surface } from './types.ts';
 
 /**
@@ -48,7 +49,17 @@ export interface PrintSetup {
   /** Degrees about the vertical. */
   spin: number;
   profile: PrintProfile;
+  /** Solve takes the part as printed, and not as solid. */
+  solve?: boolean;
+  /** Stiffness of the infill with its air, as a share of the solid plastic. Null takes `guessedCore`. */
+  core?: number | null;
 }
+
+/**
+ * Stiffness of an infill nobody has measured: the square of its density, the rule for open foams (Gibson and Ashby). At 15% that is 2.25%.
+ * A placeholder until the bending tests of Phase 20.
+ */
+export const guessedCore = ({ profile }: PrintSetup) => Math.max(leastCore, profile.infill ** 2);
 
 export const newPrint = (): PrintSetup => ({ down: [0, 0, -1], spin: 0, profile: { ...enderV3KE } });
 
@@ -61,6 +72,8 @@ function readPrint(value: unknown): PrintSetup | undefined {
   return {
     down: down && Math.hypot(...down) > 1e-6 ? down : fallback.down,
     spin: finite(value.spin, 0, -360, 360),
+    ...(value.solve === true && { solve: true }),
+    ...(typeof value.core === 'number' && value.core > 0 && value.core <= 1 && { core: value.core }),
     profile: {
       layer: finite(saved.layer, fallback.profile.layer, 0.02, 2),
       outer: finite(saved.outer, fallback.profile.outer, 0.05, 5),
@@ -256,11 +269,11 @@ export function toggleFace(study: Study, model: ModelPreview, part: number, inde
   return role === 'held' ? { ...next, held: [...study.held, { ...face, hold: 'fixed' }] } : { ...next, loaded: [...study.loaded, face] };
 }
 
-/** Bricks for a first look: six through the smallest side of the part, and at most about 250,000 in all. */
-export function suggestedCell(mesh: Pick<PartMesh, 'bounds' | 'volume'>) {
+/** Bricks for a first look: six through the smallest side of the part, and at most about 250,000 in all. A print takes longer a brick, so half as many. */
+export function suggestedCell(mesh: Pick<PartMesh, 'bounds' | 'volume'>, printed = false) {
   const { min, max } = mesh.bounds;
   const smallest = Math.min(...max.map((v, k) => v - min[k]));
-  return Number(Math.max(smallest / 6, Math.cbrt(mesh.volume / 250_000)).toPrecision(2));
+  return Number(Math.max(smallest / 6, Math.cbrt(mesh.volume / (printed ? 125_000 : 250_000))).toPrecision(2));
 }
 
 const squareAxis = (normal: Vec3) => normal.findIndex((v) => Math.abs(v) > 1 - 1e-6);
@@ -284,12 +297,13 @@ export function studyJob(study: Study, surface: Surface, cell: number): StudyJob
       axes: face.hold === 'fixed' ? [true, true, true] : [0, 1, 2].map((k) => k === squareAxis(face.normal)) as Axes,
     })),
     loads: [{ faces: study.loaded.map((face) => face.index), force: study.force }],
+    ...(study.print?.solve && { print: { rotation: layFlat(study.print.down, study.print.spin), profile: study.print.profile, core: study.print.core ?? guessedCore(study.print) } }),
   };
 }
 
 /** Everything an answer depends on. An answer is only shown while this is still the same. */
-export function studyKey({ part, geometry, held, loaded, force, material }: Study) {
-  return JSON.stringify([part, geometry, held.map((face) => [face.index, face.hold]), loaded.map((face) => face.index), force, material]);
+export function studyKey({ part, geometry, held, loaded, force, material, print }: Study) {
+  return JSON.stringify([part, geometry, held.map((face) => [face.index, face.hold]), loaded.map((face) => face.index), force, material, print?.solve ? print : null]);
 }
 
 /** Which way a face looks, such as "+X" or "slanted", or the line it goes round, such as "round Z". */

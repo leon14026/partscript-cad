@@ -3,6 +3,7 @@ import { checkFaces, checkHeld, faceAverage, isFaceSupport, nodePosition, suppor
 import { isotropic, strainMatrix } from './brick.ts';
 import { buildLevel, dot, freeTimes, hold, stiffnessTimes, type Level } from './level.ts';
 import { jacobi, multigrid, type Preconditioner } from './multigrid.ts';
+import { leastCore, printedFilling } from './mix.ts';
 import { movedSkin, movementAt } from './skin.ts';
 import { clock, defaultLimits, type Clock, type FeaProgress, type Material, type Probe, type StudyJob, type StudyResult } from './types.ts';
 import { checkSurface, fillGrid, fitGrid, joinedGroups, surfaceBounds, thinShare, type Grid } from './voxel.ts';
@@ -34,7 +35,7 @@ function checkBudget(bytes: number, limit: number, cell: number) {
   throw new CadError(`Bricks of ${Number(cell.toPrecision(3))} mm would need about ${megabytes(bytes)} MB, and the limit is ${megabytes(limit)} MB. Use bricks of ${Number(larger.toPrecision(2))} mm or larger.`);
 }
 
-function checkInput({ material, cell, loads, supports }: StudyJob) {
+function checkInput({ material, cell, loads, supports, print, probes }: StudyJob) {
   const { young, poisson, density } = material;
   if (!(young > 0) || !Number.isFinite(young)) throw new CadError("Young's modulus must be a positive number of MPa. PLA is about 2,000 to 3,500.");
   if (!(poisson > -1 && poisson < 0.5)) throw new CadError("Poisson's ratio must be above -1 and below 0.5. Most plastics are near 0.35.");
@@ -45,6 +46,9 @@ function checkInput({ material, cell, loads, supports }: StudyJob) {
   if (!loads.length || loads.some(({ force }) => force.some((v) => !Number.isFinite(v))) || !loads.some(({ force }) => Math.hypot(...force) > 0)) {
     throw new CadError('Give a force that is not zero.');
   }
+  if (print && !(print.core > 0 && print.core <= 1)) throw new CadError('The stiffness of the infill must be above 0 and at most 100% of the solid plastic.');
+  // The stress at a point of a mixed brick is neither that of the plastic nor that of the core.
+  if (print && probes?.length) throw new Error('Stress is not worked out for a printed part.');
   if (!supports.length) throw new CadError('Fix at least one face, or the part would fly away.');
 }
 
@@ -141,13 +145,15 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
   if (Math.abs(cellVolume - surfaceVolume) > 0.02 * surfaceVolume) {
     throw new CadError(`The bricks hold ${((100 * cellVolume) / surfaceVolume).toFixed(1)}% of the part's volume. Use a smaller brick size.`);
   }
-  const estimatedBytes = estimateBytes(cells, active, filling.parts.length / 8);
+  // Every brick of a print can hold a mixture.
+  const estimatedBytes = estimateBytes(cells, active, job.print ? active : filling.parts.length / 8);
   checkBudget(estimatedBytes, limits.memoryBytes, job.cell);
+  const printed = job.print && printedFilling(filling, surface, job.print.rotation, job.print.profile, Math.max(leastCore, job.print.core), grid, tick);
   const meshed = performance.now();
 
   progress({ stage: 'setup' });
   const material = isotropic(job.material);
-  const level = buildLevel(filling, grid.n, grid.h, material);
+  const level = buildLevel(printed?.filling ?? filling, grid.n, grid.h, material);
   const cellOf = new Int32Array(cells).fill(-1);
   level.cellAt.forEach((brick, c) => { cellOf[brick] = c; });
 
@@ -247,7 +253,7 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
     grid: { cells: grid.n, size: grid.h, origin: grid.origin },
     activeCells: active, nodes: level.nodes, freedoms,
     lattice: level.lattice, displacement: Float32Array.from(u),
-    surfaceVolume, cellVolume, massGrams: massOf(surfaceVolume, job.material),
+    surfaceVolume, cellVolume, massGrams: massOf(printed?.plan.plastic ?? surfaceVolume, job.material),
     loadedFaces, maxDisplacement, strainEnergy: dot(u, internal) / 2,
     applied, reactions, forceImbalance, momentImbalance, probes, thinShare: thinShare(fill, grid.n), supportGap,
     ...(job.skin ? { skin: movedSkin(surface, grid, level, cellOf, u) } : {}),

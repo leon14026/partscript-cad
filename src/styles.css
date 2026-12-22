@@ -298,6 +298,7 @@ h1, h2, p { margin: 0; }
 .analyse-more .analyse-number span { flex: 1; }
 .analyse-more .analyse-number input { width: 92px; }
 .analyse-more .analyse-number i { width: 38px; }
+.analyse-as { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; font-family: inherit; }
 .analyse-print .analyse-pick { margin-top: 6px; }
 .analyse-layers { margin-top: 9px; font-family: var(--mono); }
 .analyse-layers label i { float: right; color: #9fb0bd; font-style: normal; }

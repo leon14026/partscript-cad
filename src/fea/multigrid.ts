@@ -1,6 +1,7 @@
 import type { Vec3 } from '../engine/protocol.ts';
 import { buildLevel, dot, freeTimes, hold, type Level } from './level.ts';
 import type { Clock } from './types.ts';
+import { coreBrick } from './voxel.ts';
 
 /** Solves roughly for the movement that a residual asks for: z = M r, with M symmetric and positive. */
 export type Preconditioner = (r: Float64Array, z: Float64Array) => void;
@@ -40,24 +41,27 @@ function coarser(fine: Level, material: Float64Array): { level: Level; transfer:
   let count = 0;
   for (const cell of place) if (at[cell] < 0) at[cell] = count++;
   const parts = new Float64Array(count * 8);
-  const share = 1 / (factor[0] * factor[1] * factor[2]);
+  const share = 1 / (factor[0] * factor[1] * factor[2]), { core } = fine;
   fine.cellAt.forEach((brick, c) => {
     const odd = [brick % nx, Math.floor(brick / nx) % ny, Math.floor(brick / (nx * ny))];
     for (let g = 0; g < 8; g++) {
       let point = 0;
       for (let k = 0; k < 3; k++) point |= (factor[k] === 2 ? odd[k] & 1 : (g >> k) & 1) << k;
-      parts[at[place[c]] * 8 + point] += share * (fine.partOf[c] < 0 ? 0.125 : fine.parts[fine.partOf[c] * 8 + g]);
+      parts[at[place[c]] * 8 + point] += share * (fine.partOf[c] === coreBrick ? 0.125 * core : fine.partOf[c] < 0 ? 0.125 : fine.parts[fine.partOf[c] * 8 + g]);
     }
   });
   const fill = new Float32Array(cells);
   for (let cell = 0; cell < cells; cell++) {
     if (at[cell] < 0) continue;
-    let full = true;
-    for (let g = 0; g < 8; g++) if (Math.abs(parts[at[cell] * 8 + g] - 0.125) > 1e-9) full = false;
+    const all = (share: number) => {
+      for (let g = 0; g < 8; g++) if (Math.abs(parts[at[cell] * 8 + g] - 0.125 * share) > 1e-9 * share) return false;
+      return true;
+    };
     fill[cell] = 1;
-    if (full) at[cell] = -1;
+    if (all(1)) at[cell] = -1;
+    else if (core < 1 && all(core)) at[cell] = coreBrick;
   }
-  const level = buildLevel({ fill, partOf: at, parts }, n, h, material);
+  const level = buildLevel({ fill, partOf: at, parts, core }, n, h, material);
   const first = new Int32Array(fine.nodes);
   const halfway = new Uint8Array(fine.nodes);
   const held = new Uint8Array(level.nodes * 3);

@@ -4,7 +4,7 @@ import type { ModelPreview, PartSurface, Vec3 } from '../engine/protocol.ts';
 import { CadError } from '../engine/protocol.ts';
 import { FeaClient } from '../fea/client.ts';
 import { autoMagnify, fixtureLines, forceLines, movedPositions, probeSkin, ramp, skinColors, studyColors, type SkinHit } from '../fea/plot.ts';
-import { checkStudy, facing, layOnBed, newStudy, partProblem, studyJob, studyKey, studyProblem, suggestedCell, toggleFace, type FaceRef, type Hold, type Study } from '../fea/study.ts';
+import { checkStudy, facing, layOnBed, newPrint, newStudy, partProblem, studyJob, studyKey, studyProblem, suggestedCell, toggleFace, type FaceRef, type Hold, type Study } from '../fea/study.ts';
 import type { FeaProgress, StudyResult } from '../fea/types.ts';
 import type { Hit } from '../picking.ts';
 import { NumberField, text } from './fields.tsx';
@@ -64,7 +64,8 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
   const part = checked?.part ?? -1;
   const mesh = model && part >= 0 ? model.meshes[model.partMesh[part]] : undefined;
   const key = mesh ? studyKey(study) : '';
-  const cell = study.cell ?? (mesh ? suggestedCell(mesh) : null);
+  const printing = !!study.print?.solve;
+  const cell = study.cell ?? (mesh ? suggestedCell(mesh, printing) : null);
   const shown = answer && answer.key === key ? answer : null;
   const results = useRef<HTMLDivElement>(null);
   const live = useRef({ key });
@@ -194,7 +195,9 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
           Moves up to {text(shown.result.maxDisplacement)} mm <span>numbers</span>
         </button>}
       </header>
-      <p className="measure-hint">How far one solid part bends under a force. It does not know about layers, walls or infill yet, so a print moves more.</p>
+      <p className="measure-hint">{printing
+        ? 'How far one printed part bends under a force, with its walls, solid layers and infill. The stiffness numbers are not measured yet, so compare designs with it and do not trust the millimetres.'
+        : 'How far one solid part bends under a force. A print with infill moves more: choose “as printed” to see it.'}</p>
       {single ? <p className="measure-error" role="alert">{single}</p> : <>
         {checked!.lost.map((line) => <p className="measure-note" role="alert" key={line}>{line}</p>)}
         {faceList(study.held, 'held')}
@@ -214,6 +217,13 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
           <p className="measure-hint">The starting numbers are round ones for solid PLA, not a measured filament. Smaller bricks are more accurate and slower.</p>
         </details>
         {print.section}
+        <label className="analyse-as">Take the part as <select value={printing ? 'printed' : 'solid'} onChange={(event) => {
+          const { solve: _, ...rest } = study.print ?? newPrint();
+          change({ print: event.target.value === 'printed' ? { ...rest, solve: true } : rest });
+        }}>
+          <option value="solid">solid plastic</option>
+          <option value="printed">as printed</option>
+        </select></label>
         {status !== null
           ? <button type="button" className="analyse-solve" onClick={() => client.cancel()}><Square size={12}/> Cancel analysis</button>
           : <button type="button" className="analyse-solve" disabled={!!todo || part < 0 || stale} onClick={() => void solve()}><Play size={12}/> Solve</button>}
@@ -281,6 +291,7 @@ function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, au
         </tbody>
       </table>
       <p className="measure-hint">Converged in {result.iterations} steps, and the forces balance within {(100 * result.forceImbalance).toPrecision(1)}%. {result.activeCells.toLocaleString('en-US')} bricks of {text(cell)} mm, {(result.milliseconds.total / 1000).toFixed(1)} s. The part weighs {text(result.massGrams)} g.</p>
+      {study.print?.solve && <p className="measure-note">Taken as printed, with stiffness numbers that are not measured. Compare designs with it.</p>}
       {previous && <p className="measure-hint">With {text(previous.cell)} mm bricks it was {text(previous.result.maxDisplacement)} mm, {Math.abs(change!) < 0.05 ? 'the same' : `so this is ${text(Number(Math.abs(change!).toFixed(1)))}% ${change! > 0 ? 'more' : 'less'}`}.</p>}
       {result.thinShare > 0.02 && <p className="measure-note">{Math.round(100 * result.thinShare)}% of the part has fewer than five bricks through its thickness. Thin walls then look stiffer than they are. Use a smaller brick size.</p>}
       {slack && <p className="measure-note">A fixed face is not in line with the bricks, so what is held lies up to {text(result.supportGap)} mm away from it. Smaller bricks bring it closer.</p>}

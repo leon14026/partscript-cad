@@ -1,4 +1,5 @@
 import { CadError, type Vec3 } from '../engine/protocol.ts';
+import type { PrintProfile, Rotation } from './layers.ts';
 
 /**
  * Structural analysis (docs/PLAN.md, Phase 17). Units everywhere in src/fea: mm, N and MPa (N/mm²), so energy is in N·mm (mJ).
@@ -50,6 +51,13 @@ export interface StudyJob {
   shift?: Vec3;
   supports: Support[];
   loads: Load[];
+  /** Take the part as printed, with walls and skins of the material and a softer core. Without this it is solid. */
+  print?: {
+    rotation: Rotation;
+    profile: PrintProfile;
+    /** Stiffness of the core with its air, as a share of the material's. */
+    core: number;
+  };
   /** Points to read displacement and stress at. */
   probes?: Vec3[];
   /** Also return the surface with its movement, to draw. */
