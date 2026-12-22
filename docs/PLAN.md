@@ -1498,9 +1498,9 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 
 ## Phase 20. Calibrate stiffness with a bench fixture (started 22 December 2026)
 
-**What the owner has (22 December 2026):** Ender-3 V3 KE, OrcaSlicer 2.5.0, PLA and two PETGs, a scale, calipers or a dial indicator, a phone on a stand, and weights up to about 2 kg.
+**What the owner has (22 December 2026):** Ender-3 V3 KE, OrcaSlicer 2.5.0, PLA and two PETGs, a scale, calipers, a phone on a stand, and weights up to about 2 kg. No dial indicator, so `docs/bench/bridge.scad` holds the calipers over the beam.
 
-**Changed from the first design.** The pilot beam is 200 × 20 × 8 mm on a 180 mm span, not 120 on 100. The movement goes with the cube of the span, so it is 5.8 times larger: about 1.5 to 3 mm at 2 kg instead of 0.3 to 0.5, against an indicator that reads 0.01. It has 15% infill and not 20%, because that is the owner's standard profile and the one whose plastic is compared (F67). The rig, a blank log and a worked calculation are in `docs/bench/`, and the sum is `bendingStiffness` in `src/fea/bench.ts`. Nothing is printed or measured yet. The owner has only Elegoo Rapid PETG at hand on 22 December, so the pilot is in that and PLA follows. Each filament gets its own calibration.
+**Changed from the first design.** The pilot beam is 200 × 20 × 8 mm on a 180 mm span, not 120 on 100. The movement goes with the cube of the span, so it is 5.8 times larger: about 1.5 to 3 mm at 2 kg instead of 0.3 to 0.5, against calipers that repeat to 0.03 to 0.05. It has 15% infill and not 20%, because that is the owner's standard profile and the one whose plastic is compared (F67). The rig, a blank log and a worked calculation are in `docs/bench/`, and the sum is `bendingStiffness` in `src/fea/bench.ts`. Nothing is printed or measured yet. The owner has only Elegoo Rapid PETG at hand on 22 December, so the pilot is in that and PLA follows. Each filament gets its own calibration.
 
 **Owner decision, 18 December 2026.** Assume ordinary DIY equipment throughout. University equipment may become available later. No phase depends on it. Ask which printer, slicer, filament, scale and displacement measurement are available before freezing the first profile.
 
