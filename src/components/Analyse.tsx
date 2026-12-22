@@ -176,7 +176,7 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
             <select aria-label={`How the ${facing(face)} face is held`} value={study.held[i].hold}
               onChange={(event) => change({ held: study.held.map((item, k) => (k === i ? { ...item, hold: event.target.value as Hold } : item)) })}>
               <option value="fixed">cannot move</option>
-              <option value="slides">can slide</option>
+              {(!face.shape || study.held[i].hold === 'slides') && <option value="slides">can slide</option>}
             </select>
           )}
           <button type="button" className="analyse-remove" aria-label={`Remove the ${facing(face)} face`} onClick={() => change({ [which]: study[which].filter((item) => item !== face) })}><X size={12}/></button>

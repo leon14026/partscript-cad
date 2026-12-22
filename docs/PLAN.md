@@ -1448,6 +1448,10 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 - Curved faces, so a bolt hole cannot be held or loaded yet. The weight of the part, and assemblies.
 - The brick size that the page picks is six through the smallest side of the whole part, not through its thinnest wall. The warning covers the rest.
 
+**Added on 22 December 2026 at the owner's request: round faces can be fixed and loaded** (`shape` in `FaceRef`). They cannot slide, because the solver holds nodes along x, y and z only.
+
+- **F68. Holding a round wall.** For a ring of 5 and 15 mm radius with its hole held and its outside pulled sideways there is a formula (`test/fea.test.ts`). Holding every node within half a brick, as on a flat face, gave up to 16% too little movement with 2 mm bricks and 9% with 1 mm. Holding only a quarter of a brick into the material brings it within 7% with 1.5 mm bricks, 6% with 1 mm and 1.3% with 0.7 mm, on both sides of the answer, for three places of the grid.
+
 ## Phase 19. Resolve printed walls, skins and core (started 21 December 2026)
 
 **Deliverable.** Preview the predicted material regions in a layer cut and compare estimated mass with a named slicer profile before assigning strength.
@@ -1494,7 +1498,7 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 
 **What the owner has (22 December 2026):** Ender-3 V3 KE, OrcaSlicer 2.5.0, PLA and two PETGs, a scale, calipers or a dial indicator, a phone on a stand, and weights up to about 2 kg.
 
-**Changed from the first design.** The pilot beam is 200 × 20 × 8 mm on a 180 mm span, not 120 on 100. The movement goes with the cube of the span, so it is 5.8 times larger: about 1.5 to 3 mm at 2 kg instead of 0.3 to 0.5, against an indicator that reads 0.01. It has 15% infill and not 20%, because that is the owner's standard profile and the one whose plastic is compared (F67). The rig, a blank log and a worked calculation are in `docs/bench/`, and the sum is `bendingStiffness` in `src/fea/bench.ts`. Nothing is printed or measured yet.
+**Changed from the first design.** The pilot beam is 200 × 20 × 8 mm on a 180 mm span, not 120 on 100. The movement goes with the cube of the span, so it is 5.8 times larger: about 1.5 to 3 mm at 2 kg instead of 0.3 to 0.5, against an indicator that reads 0.01. It has 15% infill and not 20%, because that is the owner's standard profile and the one whose plastic is compared (F67). The rig, a blank log and a worked calculation are in `docs/bench/`, and the sum is `bendingStiffness` in `src/fea/bench.ts`. Nothing is printed or measured yet. The owner has only Elegoo Rapid PETG at hand on 22 December, so the pilot is in that and PLA follows. Each filament gets its own calibration.
 
 **Owner decision, 18 December 2026.** Assume ordinary DIY equipment throughout. University equipment may become available later. No phase depends on it. Ask which printer, slicer, filament, scale and displacement measurement are available before freezing the first profile.
 

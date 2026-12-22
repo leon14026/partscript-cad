@@ -95,14 +95,19 @@ export function supportNodes(support: Support, surface: Surface, grid: Grid, lev
   }
   let gap = 0;
   const [nx, ny] = grid.n;
-  for (const { corners, cell, normal } of facePatches(surface, support.faces, grid, cellOf)) {
+  const patches = [...facePatches(surface, support.faces, grid, cellOf)];
+  // Round a hole the bricks are steps. Holding every node up to half a brick inside the material makes the hole larger than it is, by up to
+  // 16% too little movement round a hole of 10 mm in bricks of 2. Half as far in, the error goes both ways (docs/PLAN.md, F68).
+  const bent = patches.some(({ normal }) => normal.reduce((sum, v, k) => sum + v * patches[0].normal[k], 0) < 1 - 1e-6);
+  const inward = bent ? 0.5 : 0.999;
+  for (const { corners, cell, normal } of patches) {
     const brick = level.cellAt[cell];
     const at = [brick % nx, Math.floor(brick / nx) % ny, Math.floor(brick / (nx * ny))];
     const half = (Math.abs(normal[0]) * grid.h[0] + Math.abs(normal[1]) * grid.h[1] + Math.abs(normal[2]) * grid.h[2]) / 2;
     for (let q = 0; q < 8; q++) {
       let out = 0;
       for (let k = 0; k < 3; k++) out += (at[k] + ((q >> k) & 1) - corners[0][k]) * grid.h[k] * normal[k];
-      if (out <= -half * 0.999 || out > half * 1.001) continue;
+      if (out <= -half * inward || out > half * 1.001) continue;
       nodes.add(level.corners[cell * 8 + q]);
       gap = Math.max(gap, Math.abs(out));
     }
@@ -133,7 +138,7 @@ export function supportPlanes(surface: Surface, supports: Support[]) {
 }
 
 /** Eigenvalues and vectors of a small symmetric matrix, by Jacobi rotations. */
-function eigen(matrix: number[][]) {
+export function eigen(matrix: number[][]) {
   const n = matrix.length;
   const a = matrix.map((row) => [...row]);
   const v = a.map((_, i) => a.map((__, j) => Number(i === j)));

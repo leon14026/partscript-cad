@@ -4,7 +4,7 @@ import { OcctKernel } from 'occt-wasm';
 import { analysisSurface, previewSolid } from '../src/engine/solid.ts';
 import { isotropic } from '../src/fea/brick.ts';
 import { FeaClient, type FeaWorker } from '../src/fea/client.ts';
-import { benchmarkMaterial, benchmarks, box, endFaces, plateWithHole, type Benchmark } from '../src/fea/fixtures.ts';
+import { benchmarkMaterial, benchmarks, box, endFaces, plateWithHole, type Benchmark, ring } from '../src/fea/fixtures.ts';
 import { buildLevel, stiffnessTimes, type Level } from '../src/fea/level.ts';
 import { solveStudy } from '../src/fea/solve.ts';
 import type { StudyJob, StudyResult, Surface } from '../src/fea/types.ts';
@@ -279,4 +279,20 @@ test('the surface of an exact part is closed, close to the solid, and numbered l
   const { low, high } = endFaces(surface);
   const result = solveStudy({ surface, material: benchmarkMaterial, cell: 2.5, supports: [{ faces: low, axes: [true, true, true] }], loads: [{ faces: high, force: [0, 0, -10] }] });
   near(result.loadedFaces[0][2], moved('plate-bend', solve('plate-bend', 2.5)), 1e-3, 'the same plate from the kernel');
+});
+
+test('a hole that is held and a round outside that is loaded: a ring, by formula', () => {
+  // Hole a = 5, outside b = 15, t = 10 mm, F = 100 N sideways spread evenly over the outside. With no Poisson effect plane stress is exact:
+  // u = F / (16 pi G t) (6 ln(b/a) + 2 (b² - a²)² / (3a⁴ + b⁴)) = 100 / (16 pi 1000 10) (6.592 + 1.524) = 0.001615 mm, from Muskhelishvili's
+  // potentials with kappa = 3.
+  const a = 5, b = 15, expected = (100 / (16 * Math.PI * 1000 * 10)) * (6 * Math.log(b / a) + (2 * (b * b - a * a) ** 2) / (3 * a ** 4 + b ** 4));
+  assert.ok(Math.abs(expected - 0.0016145) < 1e-6);
+  const solve = (cell: number, at: number) => solveStudy({
+    surface: ring(a, b, 10), material: { young: 2000, poisson: 0, density: 1 }, cell, shift: [at, at, 0],
+    supports: [{ faces: [0], axes: [true, true, true] }], loads: [{ faces: [1], force: [100, 0, 0] }],
+  });
+  for (const [cell, within] of [[1.5, 0.08], [1, 0.07], [0.7, 0.02]]) for (const at of [0, 0.3, 0.5]) {
+    const share = solve(cell, at).loadedFaces[0][0] / expected;
+    assert.ok(Math.abs(share - 1) < within, `bricks of ${cell} mm moved by ${at}: ${share}`);
+  }
 });

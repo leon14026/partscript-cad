@@ -51,6 +51,23 @@ export function plateWithHole([lx, ly, lz]: Vec3, [cx, cy]: [number, number], ra
   return { positions: Float64Array.from(positions), indices: Uint32Array.from(indices), faceOf: Uint32Array.from(faceOf) };
 }
 
+/** A ring round z, standing on z = 0. Faces: 0 the hole, 1 the outside, 2 the bottom, 3 the top. */
+export function ring(inner: number, outer: number, height: number, sides = 180): Surface {
+  const positions: number[] = [], indices: number[] = [], faceOf: number[] = [];
+  for (let i = 0; i < sides; i++) {
+    const c = Math.cos((2 * Math.PI * i) / sides), s = Math.sin((2 * Math.PI * i) / sides);
+    for (const r of [inner, outer]) for (const z of [0, height]) positions.push(outer + r * c, outer + r * s, z);
+  }
+  for (let i = 0; i < sides; i++) {
+    const p = i * 4, q = ((i + 1) % sides) * 4;
+    [[p, p + 1, q + 1, q], [p + 2, q + 2, q + 3, p + 3], [p, q, q + 2, p + 2], [p + 1, p + 3, q + 3, q + 1]].forEach(([a, b, c, d], face) => {
+      indices.push(a, b, c, a, c, d);
+      faceOf.push(face, face);
+    });
+  }
+  return { positions: Float64Array.from(positions), indices: Uint32Array.from(indices), faceOf: Uint32Array.from(faceOf) };
+}
+
 /** The numbers of the plan: E = 2,000 MPa. Not a measured filament. */
 export const benchmarkMaterial = { young: 2000, poisson: 0.3, density: 1.24 };
 

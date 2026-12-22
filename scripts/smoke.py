@@ -1308,6 +1308,17 @@ with sync_playwright() as p:
         words = card.inner_text()
         if card.locator('.analyse-results').count() or 'changed with the part' not in words or 'so there is no result' not in words:
             problems.append(f'{name}: a build during a solve should end it: {words!r}')
+        # A round face can be fixed, and is offered no sliding.
+        write('translate([0, 5, 5]) rotate([0, 90, 0]) cylinder(d = 10, h = 100);')
+        card.get_by_role('button', name='Clear').click()
+        card.locator('.analyse-pick', has_text='Fixed').click()
+        tab.click('button[title="Isometric view"]')
+        tab.wait_for_timeout(300)
+        tab.mouse.click(*at(50, 1.2, 8.2, front))
+        tab.wait_for_timeout(200)
+        faces = card.locator('.analyse-face')
+        if faces.count() != 1 or 'round X' not in faces.inner_text() or faces.locator('option').count() != 1:
+            problems.append(f'{name}: the side of a rod should be picked as a round face: {card.inner_text()!r}')
         tab.close()
         print(f'{name}: checked')
 

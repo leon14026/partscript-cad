@@ -28,7 +28,7 @@ const build = (source: string, files: ProjectFiles = {}) => builder.build({ 'a.s
 /** The face of a part that looks along an axis and lies farthest that way. */
 function outer(model: ModelPreview, axis: number, sign: 1 | -1, part = 0) {
   const mesh = model.meshes[model.partMesh[part]];
-  const faces = [...new Set(mesh.faceOf)].flatMap((index) => faceRef(mesh, index) ?? []).filter(({ normal }) => normal[axis] * sign > 0.999);
+  const faces = [...new Set(mesh.faceOf)].flatMap((index) => faceRef(mesh, index) ?? []).filter(({ normal, shape }) => !shape && normal[axis] * sign > 0.999);
   return faces.sort((a, b) => sign * (b.centre[axis] - a.centre[axis]))[0].index;
 }
 function pick(study: Study, model: ModelPreview, axis: number, sign: 1 | -1, role: 'held' | 'loaded', part = 0) {
@@ -61,7 +61,7 @@ test('a flat face is laid on the bed, and the force stays with the part', async 
   const study = layOnBed(loaded, preview, 0, outer(preview, 2, 1)) as Study;
   assert.deepEqual(study.print!.down, [0, 0, 1]);
   assert.deepEqual([study.force, study.loaded], [loaded.force, loaded.loaded]);
-  const mesh = preview.meshes[0], round = [...new Set(mesh.faceOf)].find((index) => !faceRef(mesh, index))!;
+  const mesh = preview.meshes[0], round = [...new Set(mesh.faceOf)].find((index) => faceRef(mesh, index)!.shape)!;
   assert.match(layOnBed(study, preview, 0, round) as string, /curved/);
 });
 
@@ -137,8 +137,9 @@ test('faces are found by what they look like, not by their number', async () => 
 test('faces that cannot be used are refused with a way to go on', async () => {
   const { preview } = await build(plate(12));
   const mesh = preview.meshes[0];
-  const curved = [...new Set(mesh.faceOf)].find((index) => !faceRef(mesh, index))!;
-  assert.equal(toggleFace(newStudy(), preview, 0, curved, 'held'), 'That face is curved. Pick a flat face.');
+  const curved = [...new Set(mesh.faceOf)].find((index) => faceRef(mesh, index)!.shape)!;
+  const hole = toggleFace(newStudy(), preview, 0, curved, 'held') as Study;
+  assert.match(studyProblem({ ...hole, held: [{ ...hole.held[0], hold: 'slides' }], loaded: hole.held }) as string, /round face cannot slide/);
   const held = pick(newStudy(), preview, 2, 1, 'held');
   assert.match(toggleFace(held, preview, 0, held.held[0].index, 'loaded') as string, /already fixed/);
   // A second click takes the face out.
@@ -158,11 +159,36 @@ test('faces that cannot be used are refused with a way to go on', async () => {
   assert.match(gone.lost[0], /"one" is not in this model/);
 });
 
+test('a hole is held by its round wall, and found again after a build', async () => {
+  const source = (d: number, wide = 100) => `difference() { cube([${wide}, 40, 10]); translate([20, 20, -1]) cylinder(d = ${d}, h = 20); }`;
+  const model = await build(source(12)), { preview } = model;
+  const mesh = preview.meshes[0], index = [...new Set(mesh.faceOf)].find((i) => faceRef(mesh, i)!.shape)!;
+  const face = faceRef(mesh, index)!;
+  assert.deepEqual([face.shape, face.normal, facing(face)], ['round', [0, 0, 1], 'round Z']);
+  near(face.area, Math.PI * 12 * 10, 2e-3, 'the wall of the hole');
+  [20, 20, 5].forEach((v, k) => assert.ok(Math.abs(face.centre[k] - v) < 0.01));
+  const study = toggleFace(newStudy(), preview, 0, index, 'held') as Study;
+  assert.deepEqual(readStudy(JSON.parse(JSON.stringify(study))), study);
+  // The other end pulled: what the hole pushes back with is the whole force.
+  const job = studyJob({ ...pick(study, preview, 0, 1, 'loaded'), force: [100, 0, 0] }, builder.surface(model, 0), 2);
+  near(-solveStudy(job).reactions[0][0], 100, 1e-6, 'the reaction');
+  // A longer plate keeps the hole, and a wider hole is another face.
+  assert.deepEqual(checkStudy(study, (await build(source(12, 120))).preview).lost, []);
+  assert.equal(checkStudy(study, (await build(source(13))).preview).lost.length, 1);
+  // A round edge is part of a cylinder, and a ball is not one.
+  const kinds = async (code: string) => {
+    const other = (await build(code)).preview.meshes[0];
+    return [...new Set(other.faceOf)].map((i) => facing(faceRef(other, i)!));
+  };
+  assert.deepEqual(await kinds('sphere(d = 20);'), ['curved']);
+  assert.ok((await kinds('rotate([90, 0, 0]) cylinder(d = 8, h = 20);')).includes('round Y'));
+});
+
 test('the grid lies on a fixed face in the middle of the part', async () => {
   // A step at x = 33.3: an L whose lower shelf is held on its top, z = 4.1.
   const model = await build('union() { cube([60, 10, 4.1]); cube([33.3, 10, 12]); }');
   const mesh = model.preview.meshes[0];
-  const shelf = [...new Set(mesh.faceOf)].flatMap((index) => faceRef(mesh, index) ?? []).find(({ normal, centre }) => normal[2] > 0.999 && centre[2] < 5)!;
+  const shelf = [...new Set(mesh.faceOf)].flatMap((index) => faceRef(mesh, index) ?? []).find(({ normal, centre, shape }) => !shape && normal[2] > 0.999 && centre[2] < 5)!;
   const held = toggleFace(newStudy(), model.preview, 0, shelf.index, 'held') as Study;
   const result = solveStudy(studyJob(pick(held, model.preview, 2, 1, 'loaded'), builder.surface(model, 0), 2));
   assert.ok(result.supportGap < 1e-3, `held ${result.supportGap} mm away`);

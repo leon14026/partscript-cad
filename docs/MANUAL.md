@@ -656,12 +656,14 @@ Press **Analyse** in the preview toolbar to see how far one part bends under a f
 
 **It treats the part as solid plastic, the same in every direction.** It does not know about layers, walls or infill yet, so a print moves more than it says. It gives no stress and does not say whether the part breaks. Compare designs with it, and test a part that matters.
 
-1. **Pick the fixed faces.** Click a flat face of the part. It turns green. Click it again to take it out.
+1. **Pick the fixed faces.** Click a face of the part, flat or round, such as the wall of a screw hole. It turns green. Click it again to take it out.
 2. **Pick the loaded faces.** Press **Loaded faces** and click where the force acts. An arrow shows its direction.
 3. **Give the total force** in newtons, along the X, Y and Z of the part. A kilogram weighs about 10 N, so a hanging kilogram is `-10` in Z. The force is spread evenly over all the loaded faces together. It is not applied to each of them.
 4. **Press Solve.** The code can still be edited while it runs, and **Cancel analysis** stops it.
 
-**A face that is held** either **cannot move** at all, as if it were glued to something that does not give, or **can slide**: it stays in its plane and moves freely along it, as if it lay on ice. A face that slides has to be square to X, Y or Z. The part must not be free to drift or turn, and the page says so when it is.
+**A face that is held** either **cannot move** at all, as if it were glued to something that does not give, or **can slide**: it stays in its plane and moves freely along it, as if it lay on ice. A face that slides has to be flat and square to X, Y or Z. The part must not be free to drift or turn, and the page says so when it is.
+
+**A hole.** A hole whose wall is fixed behaves as if a rigid pin were glued into it. A real screw lets go on one side and presses on the other, so the real part moves more. A force on the wall of a hole is spread over all of it in the same way. Bricks make a round wall into steps: for a hole of 10 mm the movement was within 2% with bricks of 0.7 mm, 6% with 1 mm and 7% with 1.5 mm in a test with a known answer. Take about fourteen bricks across the hole when it matters.
 
 **Material and bricks.** The stiffness, Poisson's ratio and density start at round numbers for solid PLA. They are not measured on your filament. The part is filled with small bricks to do the sums, and **Brick size** sets how small. Left empty, the page picks one. Thin walls need at least five bricks through their thickness, or they look stiffer than they are, and the card says when they have fewer.
 
@@ -695,7 +697,7 @@ The panel gives the plastic in grams, from the density under **Material and bric
 **What it does not do yet.**
 
 - It takes one part at a time, and only an exact one (section 12). For an STL, import the part as STEP instead. For a STEP file with several bodies, take one with `body = 1`.
-- It takes flat faces only. To load a hole, add a small flat to the part.
+- A round face can be fixed or loaded, but it cannot slide or turn like a hinge.
 - It has no weight of the part itself, no bolts, no contact with other parts, and no large movements. When a part moves by more than about a tenth of its length, the answer is not reliable.
 
 ## 12. Exact and faceted

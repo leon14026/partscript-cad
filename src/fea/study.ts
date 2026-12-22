@@ -1,4 +1,5 @@
 import type { ModelPreview, PartMesh, Vec3 } from '../engine/protocol.ts';
+import { eigen } from './boundary.ts';
 import { enderV3KE, type PrintProfile } from './layers.ts';
 import type { Axes, Material, StudyJob, Support, Surface } from './types.ts';
 
@@ -7,13 +8,16 @@ import type { Axes, Material, StudyJob, Support, Surface } from './types.ts';
  * before `at`, `rot` and the joints, so moving a joint does not change a study.
  */
 
-/** A flat face and what it looked like when it was picked. Its number alone means nothing after a rebuild. */
+/** A face and what it looked like when it was picked. Its number alone means nothing after a rebuild. */
 export interface FaceRef {
   index: number;
+  /** Which way a flat face looks. For a round one, the line it goes round, and z when there is no such line. */
   normal: Vec3;
   centre: Vec3;
   /** mm². */
   area: number;
+  /** Absent when the face is flat. `round` is a cylinder or a part of one, `curved` is anything else. */
+  shape?: 'round' | 'curved';
 }
 
 /** fixed: cannot move. slides: cannot move square to the face, and is free to slide along it. */
@@ -74,8 +78,9 @@ export function layOnBed(study: Study, model: ModelPreview, part: number, index:
   const mesh = model.meshes[model.partMesh[part]];
   const { name } = model.assembly.parts[part];
   if ((study.held.length || study.loaded.length) && study.part !== name) return `The faces picked so far are on "${study.part}". One study is about one part. Clear them to analyse "${name}".`;
-  const face = partProblem(mesh) ?? faceRef(mesh, index) ?? 'That face is curved. Pick a flat face.';
+  const face = partProblem(mesh) ?? faceRef(mesh, index);
   if (typeof face === 'string') return face;
+  if (!face || face.shape) return 'That face is curved, so it cannot lie on the bed. Pick a flat face.';
   // Rounding in the mesh would tilt the part by nothing that matters, but upright should be exactly upright.
   const down = face.normal.map((v) => (Math.abs(v) < 1e-6 ? 0 : Math.abs(v) > 1 - 1e-6 ? Math.sign(v) : v)) as Vec3;
   return { ...study, part: name, geometry: geometryOf(mesh), print: { ...(study.print ?? newPrint()), down } };
@@ -94,7 +99,7 @@ function readFace(value: unknown): FaceRef | undefined {
   if (!isRecord(value)) return undefined;
   const normal = readPoint(value.normal), centre = readPoint(value.centre);
   if (!normal || !centre || !Number.isInteger(value.index) || (value.index as number) < 0 || typeof value.area !== 'number' || !(value.area > 0) || !Number.isFinite(value.area)) return undefined;
-  return { index: value.index as number, normal, centre, area: value.area };
+  return { index: value.index as number, normal, centre, area: value.area, ...((value.shape === 'round' || value.shape === 'curved') && { shape: value.shape }) };
 }
 
 /** A study from a saved project or a draft. A face that is not shaped like one is left out, and a bad number falls back to its default. */
@@ -143,12 +148,11 @@ export function geometryOf(mesh: Pick<PartMesh, 'positions' | 'indices'>) {
   return name;
 }
 
-/** Reads a face of a mesh, or undefined when it is not flat. */
+/** Reads a face of a mesh, or undefined when it has no area. */
 export function faceRef(mesh: Pick<PartMesh, 'positions' | 'indices' | 'faceOf'>, index: number): FaceRef | undefined {
   const { positions: p, indices } = mesh;
   let area = 0;
-  const sum = [0, 0, 0], centre = [0, 0, 0];
-  const normals: number[][] = [];
+  const sum = [0, 0, 0], centre = [0, 0, 0], spread = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
   mesh.faceOf.forEach((face, t) => {
     if (face !== index) return;
     const [a, b, c] = [0, 1, 2].map((q) => indices[t * 3 + q] * 3);
@@ -160,18 +164,24 @@ export function faceRef(mesh: Pick<PartMesh, 'positions' | 'indices' | 'faceOf'>
       sum[k] += n[k];
       centre[k] += (size * (p[a + k] + p[b + k] + p[c + k])) / 3;
     }
-    normals.push([...n, size]);
+    if (size > 0) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) spread[i][j] += (n[i] * n[j]) / size;
   });
   const length = Math.hypot(...sum);
+  if (!(area > 0)) return undefined;
+  const middle = centre.map((v) => v / area) as Vec3;
   // On a curved face the triangles point different ways, so their areas add up to more than their sum as arrows.
-  if (!(area > 0) || length < area * (1 - 1e-6)) return undefined;
-  const normal = sum.map((v) => v / length) as Vec3;
-  return { index, normal, centre: centre.map((v) => v / area) as Vec3, area };
+  if (length >= area * (1 - 1e-6)) return { index, normal: sum.map((v) => v / length) as Vec3, centre: middle, area };
+  // All round a cylinder they are square to one line.
+  const least = eigen(spread).sort((a, b) => a.value - b.value)[0];
+  if (least.value > 1e-6 * area) return { index, normal: [0, 0, 1], centre: middle, area, shape: 'curved' };
+  const strongest = least.vector.reduce((best, v) => (Math.abs(v) > Math.abs(best) + 1e-6 ? v : best), 0);
+  return { index, normal: least.vector.map((v) => v * Math.sign(strongest) + 0) as Vec3, centre: middle, area, shape: 'round' };
 }
 
 /** The same face, apart from its number: 0.01 mm, 0.1% of the area and about a tenth of a degree. */
 function sameFace(a: FaceRef, b: FaceRef) {
-  return Math.hypot(...a.centre.map((v, k) => v - b.centre[k])) < 0.01
+  return a.shape === b.shape
+    && Math.hypot(...a.centre.map((v, k) => v - b.centre[k])) < 0.01
     && Math.abs(a.area - b.area) <= 1e-3 * Math.max(a.area, b.area)
     && a.normal.reduce((sum, v, k) => sum + v * b.normal[k], 0) > 1 - 1e-6;
 }
@@ -242,7 +252,7 @@ export function toggleFace(study: Study, model: ModelPreview, part: number, inde
   const other = role === 'held' ? 'loaded' : 'held';
   if (study[other].some((face) => face.index === index)) return `That face is already ${role === 'held' ? 'loaded' : 'fixed'}. Click it there first to take it out.`;
   const face = faceRef(mesh, index);
-  if (!face) return 'That face is curved. Pick a flat face.';
+  if (!face) return 'That face has no area. Pick another one.';
   return role === 'held' ? { ...next, held: [...study.held, { ...face, hold: 'fixed' }] } : { ...next, loaded: [...study.loaded, face] };
 }
 
@@ -259,6 +269,7 @@ const squareAxis = (normal: Vec3) => normal.findIndex((v) => Math.abs(v) > 1 - 1
 export function studyProblem(study: Study): string | undefined {
   if (!study.held.length) return 'Pick a face that is fixed.';
   if (!study.loaded.length) return 'Pick a face that is loaded.';
+  if (study.held.some((face) => face.hold === 'slides' && face.shape)) return 'A round face cannot slide. Set it to cannot move.';
   if (study.held.some((face) => face.hold === 'slides' && squareAxis(face.normal) < 0)) return 'A sliding face has to be square to x, y or z. Make it fixed, or turn the part.';
   if (!study.force.some((v) => v !== 0)) return 'Give a force that is not zero.';
   return undefined;
@@ -281,8 +292,9 @@ export function studyKey({ part, geometry, held, loaded, force, material }: Stud
   return JSON.stringify([part, geometry, held.map((face) => [face.index, face.hold]), loaded.map((face) => face.index), force, material]);
 }
 
-/** Which way a face looks, such as "+X", or "slanted". */
-export function facing({ normal }: FaceRef) {
+/** Which way a face looks, such as "+X" or "slanted", or the line it goes round, such as "round Z". */
+export function facing({ normal, shape }: FaceRef) {
   const axis = squareAxis(normal);
+  if (shape) return shape === 'round' && axis >= 0 ? `round ${'XYZ'[axis]}` : shape;
   return axis < 0 ? 'slanted' : `${normal[axis] > 0 ? '+' : '−'}${'XYZ'[axis]}`;
 }
