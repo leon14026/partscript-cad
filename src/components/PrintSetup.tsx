@@ -109,7 +109,7 @@ export function usePrint({ mesh, part, print: saved, density, stale, picking, co
       <NumberField label="Infill" unit="%" min={-1} value={Number((100 * profile.infill).toPrecision(6))} onChange={(value) => value !== null && value >= 0 && value <= 100 && set({ infill: value / 100 })}/>
       <NumberField label="Infill stiffness" unit="%" min={0} value={print.core ? Number((100 * print.core).toPrecision(4)) : null} placeholder={text(Number((100 * guessedCore(print)).toPrecision(3)))}
         onChange={(value) => (value === null || value <= 100) && onChange({ ...print, core: value === null ? null : value / 100 })}/>
-      <p className="measure-hint">Infill stiffness is that of the infill with its air, against solid plastic. Left empty it is a guess from the infill share, not a measurement.</p>
+      <p className="measure-hint">Infill stiffness is that of the infill with its air, against solid plastic. Left empty it is a published figure for gyroid, not a measurement of yours.</p>
       <p className="measure-hint">The starting numbers are the standard 0.20 mm profile of the Creality Ender-3 V3 KE. {print.solve ? 'Solve uses these.' : 'Solve uses them when the part is taken as printed.'}</p>
       <button type="button" className="analyse-solve" disabled={working || !mesh || stale} onClick={() => void slice()}><Layers size={12}/> {working ? 'Working out the layers…' : 'Show layers'}</button>
       {!mesh && <p className="measure-hint">Pick the side that lies on the bed first.</p>}

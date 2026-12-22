@@ -692,7 +692,7 @@ Hold the three faces at −X, −Y and −Z, set each of them to **can slide**, 
 
 The panel gives the plastic in grams, from the density under **Material and bricks**, without supports, skirt or purge. On six test parts at three settings it was within 5% of PrusaSlicer. It also says when walls are too thin for their lines, and how much is printed over air. Compare the grams with your slicer: when they differ by much more than 5%, look for a setting that is not the same.
 
-**As printed.** Set **Take the part as** to **as printed**, and Solve gives walls and solid layers the stiffness under **Material and bricks**, and the infill a much lower one. **Infill stiffness** is that lower one, as a share of solid plastic. Left empty it is the square of the infill share, 2.25% for 15%, which is a rule for foams and not a measurement. So use it to compare designs, print directions and numbers of walls, and do not trust the millimetres.
+**As printed.** Set **Take the part as** to **as printed**, and Solve gives walls and solid layers the stiffness under **Material and bricks**, and the infill a much lower one. **Infill stiffness** is that lower one, as a share of solid plastic. Left empty it comes from published tests on gyroid infill, about 6% for 15% infill. Other patterns differ, and it is not measured on your printer. So use it to compare designs, print directions and numbers of walls, and do not trust the millimetres.
 
 - All the plastic has one stiffness. That layers part more easily than lines is not in it, so a part that is pulled across its layers looks too stiff.
 - It takes longer than a solid part of the same brick size, so the page starts with fewer bricks.

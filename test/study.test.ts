@@ -59,8 +59,8 @@ test('a study is kept in the project file and the older format, and a project wi
   const surface = box([1, 1, 1]);
   assert.equal(studyJob(printed, surface, 1).print, undefined);
   assert.equal(studyJob(solving, surface, 1).print!.core, 0.1);
-  // Unmeasured, 15% infill counts as 0.15² of the plastic.
-  near(studyJob({ ...solving, print: { ...solving.print!, core: null } }, surface, 1).print!.core, 0.0225, 1e-9, 'the guess');
+  // Unmeasured, 15% infill counts as 0.15 - 0.85^0.77 x 0.15^1.2 = 0.15 - 0.8824 x 0.1026 of the plastic.
+  near(studyJob({ ...solving, print: { ...solving.print!, core: null } }, surface, 1).print!.core, 0.0594, 1e-3, 'the guess');
   assert.deepEqual(readStudy({ ...study, print: { down: [0, 0, 0], spin: 'x', profile: { walls: 3, infill: 15 } } })!.print, { ...newPrint(), profile: { ...newPrint().profile, walls: 3 } });
 });
 

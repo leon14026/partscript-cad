@@ -56,10 +56,10 @@ export interface PrintSetup {
 }
 
 /**
- * Stiffness of an infill nobody has measured: the square of its density, the rule for open foams (Gibson and Ashby). At 15% that is 2.25%.
- * A placeholder until the bending tests of Phase 20.
+ * Stiffness of an infill nobody has measured here, by a published fit for gyroid, from simulations that were checked by compressing printed PLA
+ * blocks of 25 to 100% (doi 10.3390/app12042180): D - (1 - D)^0.77 D^1.2. At 15% that is 5.9%. Other patterns differ. For the Phase 20 tests to replace.
  */
-export const guessedCore = ({ profile }: PrintSetup) => Math.max(leastCore, profile.infill ** 2);
+export const guessedCore = ({ profile: { infill: d } }: PrintSetup) => Math.max(leastCore, d - (1 - d) ** 0.77 * d ** 1.2);
 
 export const newPrint = (): PrintSetup => ({ down: [0, 0, -1], spin: 0, profile: { ...enderV3KE } });
 

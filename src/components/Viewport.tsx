@@ -596,7 +596,11 @@ export function Viewport({ model, pose, stale, running, onPose, onResetPose, onM
               <div className="parts-popover">
                 <header>
                   <strong>Parts</strong>
-                  <button type="button" disabled={!hidden.size} onClick={() => setHidden(new Set())}>Show all</button>
+                  <button type="button" disabled={!hidden.size} onClick={() => {
+                    setHidden(new Set());
+                    // This button is off from now on, and a button that is off passes no Escape on to the menu.
+                    partsMenu.current?.querySelector('summary')?.focus();
+                  }}>Show all</button>
                 </header>
                 <ul>
                   {model.assembly.parts.map((part) => (

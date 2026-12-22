@@ -85,9 +85,19 @@ with sync_playwright() as p:
         page.wait_for_timeout(300)   # a frame is drawn on the next animation frame
         return page.locator('.canvas-host canvas').screenshot()
 
+    def still_picture():
+        # On a busy machine a build can be reported before its last frame is drawn, so wait until two pictures in a row are the same.
+        before = canvas_picture()
+        for _ in range(10):
+            after = canvas_picture()
+            if after == before:
+                break
+            before = after
+        return before
+
     def check_hiding(name):
         # Parts menu: a hidden part leaves the picture, stays hidden through a rebuild, and Show all brings it back.
-        whole = canvas_picture()
+        whole = still_picture()
         page.click('summary[aria-label="Show or hide parts"]')
         boxes = page.locator('.parts-popover input[type=checkbox]')
         if boxes.count() < 2 or not all(box.is_checked() for box in boxes.all()):
@@ -107,8 +117,15 @@ with sync_playwright() as p:
             problems.append(f'{name}: a rebuild should keep the part hidden')
         page.click('summary[aria-label="Show or hide parts"]')
         page.click('.parts-popover header button')
+        # The way a person does it, after the button has gone off.
+        page.wait_for_timeout(100)
         page.keyboard.press('Escape')
-        if page.locator('.parts-hidden').count() != 0 or canvas_picture() != whole:
+        if page.locator('.parts-menu[open]').count():
+            problems.append(f'{name}: Escape should close the Parts menu after Show all')
+        after = still_picture()
+        if page.locator('.parts-hidden').count() != 0 or after != whole:
+            (shots / 'smoke-hiding-before.png').write_bytes(whole)
+            (shots / 'smoke-hiding-after.png').write_bytes(after)
             problems.append(f'{name}: Show all did not bring back the original picture')
 
     def card_values():
@@ -1298,14 +1315,14 @@ with sync_playwright() as p:
         layers.wait_for(timeout=60000)
         if 'of 500' not in layers.inner_text() or card.locator('.analyse-face').count() != faces:
             problems.append(f'{name}: on its end the bar should have 500 layers and keep its faces: {layers.inner_text()!r}')
-        # As printed, standing on its end: 2 walls all round and soft infill. By hand 100 x 100 / (2000 A) with A = 100 - 0.9775 x 8.432² = 30.5 mm²: 0.164 mm.
+        # As printed, standing on its end: 2 walls all round and soft infill. By hand 100 x 100 / (2000 A) with A = 100 - 0.9406 x 8.432² = 33.1 mm²: 0.151 mm.
         card.locator('.analyse-print summary').click()
         card.get_by_label('Take the part as').select_option('printed')
         if card.locator('.analyse-results').count():
             problems.append(f'{name}: the answer of the solid part should go when it is taken as printed')
         moved = solved()
-        if not 0.145 < float(moved) < 0.175:
-            problems.append(f'{name}: the printed bar should lengthen by about 0.16 mm, the card says {moved}')
+        if not 0.14 < float(moved) < 0.165:
+            problems.append(f'{name}: the printed bar should lengthen by about 0.15 mm, the card says {moved}')
         tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}printed.png")
         card.get_by_label('Take the part as').select_option('solid')
         # A build during a solve: the late answer is not shown, and the faces that changed are named.

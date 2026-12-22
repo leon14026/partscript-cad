@@ -37,6 +37,23 @@ test('a printed beam bends as its walls and skins say, by hand', () => {
   near(flat.reactions[0][2], 1, 1e-6, 'reaction');
 });
 
+test('a printed beam against CalculiX, with the borders of shell and core exact', () => {
+  // scripts/fea_printed_reference.py. The pull ends on the soft core, which dents between the walls, and that needs smaller bricks.
+  const cases = [
+    { force: [0, 0, -1], rotation: upright, reference: 1.18526, within: 0.03 },
+    { force: [0, 1, 0], rotation: upright, reference: 0.260235, within: 0.02 },
+    { force: [0, 0, -1], rotation: layFlat([-1, 0, 0]), reference: 1.19926, within: 0.02 },
+    { force: [100, 0, 0], rotation: upright, reference: 0.157116, within: 0.04 },
+  ] as const;
+  for (const { force, rotation, reference, within } of cases) {
+    const { loadedFaces: [moved] } = solveStudy({
+      surface: box([150, 20, 8]), material: { young: 2000, poisson: 0.3, density: 1.24 }, cell: 2,
+      supports: [{ faces: [0], axes: [true, true, true] }], loads: [{ faces: [1], force: [...force] }], print: as(0.06, rotation),
+    });
+    near(moved.reduce((sum, v, k) => sum + v * force[k], 0) / Math.hypot(...force), reference, within, `force ${force}`);
+  }
+});
+
 test('a core as stiff as the plastic is the solid part', () => near(down(beam(as(1))), down(beam()), 1e-6, 'solid'));
 
 test('an infill stiffness that is none is refused', () => {
