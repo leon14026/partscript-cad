@@ -22,7 +22,7 @@ export function Compare({ tried, goal = newGoal(), disabled, onGoal, onRun, onUs
       <NumberField label="May move at most" unit="mm" min={0} value={goal.most} onChange={(value) => value !== null && onGoal({ ...goal, most: value })}/>
       <NumberField label="Numbers may be off by" unit="%" min={-1} value={Number((100 * goal.within).toPrecision(4))} onChange={(value) => value !== null && value < 100 && onGoal({ ...goal, within: value / 100 })}/>
       <button type="button" className="analyse-solve" disabled={disabled} onClick={onRun}><Rows3 size={12}/> Compare</button>
-      <p className="measure-hint">Solves the part with one more wall, one more solid layer, more infill, and printed on its other sides, one after the other. The force stays the same.</p>
+      <p className="measure-hint">Solves the part with one more wall, one more solid layer, more infill, and printed on its other sides, one after the other. The load stays the same.</p>
       {rows && !!rows.length && <>
         <table>
           <thead><tr><th scope="col">Print</th><th scope="col">g</th><th scope="col">mm</th><th scope="col" aria-label="Use"/></tr></thead>

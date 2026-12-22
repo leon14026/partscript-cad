@@ -42,12 +42,26 @@ function weights(grid: Grid, brick: number, p: Point) {
   return Array.from({ length: 8 }, (_, q) => (q & 1 ? x : 1 - x) * (q & 2 ? y : 1 - y) * (q & 4 ? z : 1 - z));
 }
 
+/** a in the matrix equation m a = b, for a symmetric 3 x 3. */
+function solveSmall(m: number[][], b: number[]): Vec3 {
+  const [p, q, r] = [cross(m[1] as Point, m[2] as Point), cross(m[2] as Point, m[0] as Point), cross(m[0] as Point, m[1] as Point)];
+  const all = m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2];
+  return [0, 1, 2].map((k) => (p[k] * b[0] + q[k] * b[1] + r[k] * b[2]) / all) as Vec3;
+}
+
 /**
  * Weights that average a value over the area of some faces: sum of weight * node value. They add up to 1 and give the centroid of the
  * faces, so a force times these weights has the right total and the right moment on any grid.
+ *
+ * `spread` turns a moment about the centroid into forces that grow with the distance from it, as in a twisted shaft, and hands them out by
+ * node. They add up to no force. The faces are free to bend. `turn` is how far the faces turn as a whole: the best fit, and what the moment
+ * does its work on.
  */
 export function faceAverage(surface: Surface, faces: number[], grid: Grid, level: Level, cellOf: Int32Array) {
   const average = new Map<number, number>();
+  /** For each node, its weight times the place of what it carries. */
+  const places = new Map<number, Vec3>();
+  const square = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], centre: Vec3 = [0, 0, 0];
   let total = 0;
   for (const { corners, cell } of facePatches(surface, faces, grid, cellOf)) {
     for (let i = 1; i + 1 < corners.length; i++) {
@@ -57,16 +71,38 @@ export function faceAverage(surface: Surface, faces: number[], grid: Grid, level
       total += area;
       // The midpoints of the sides integrate a quadratic exactly.
       for (let q = 0; q < 3; q++) {
-        const a = tri[q], b = tri[(q + 1) % 3];
-        weights(grid, level.cellAt[cell], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]).forEach((w, corner) => {
-          const node = level.corners[cell * 8 + corner];
-          average.set(node, (average.get(node) ?? 0) + (w * area) / 3);
+        const a = tri[q], b = tri[(q + 1) % 3], p: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+        const at = p.map((v, k) => grid.origin[k] + v * grid.h[k]);
+        for (let i = 0; i < 3; i++) {
+          centre[i] += (at[i] * area) / 3;
+          for (let j = 0; j < 3; j++) square[i][j] += (at[i] * at[j] * area) / 3;
+        }
+        weights(grid, level.cellAt[cell], p).forEach((w, corner) => {
+          const node = level.corners[cell * 8 + corner], share = (w * area) / 3;
+          average.set(node, (average.get(node) ?? 0) + share);
+          const place = places.get(node) ?? [0, 0, 0];
+          for (let k = 0; k < 3; k++) place[k] += share * at[k];
+          places.set(node, place);
         });
       }
     }
   }
+  for (let k = 0; k < 3; k++) centre[k] /= total;
+  const arms = [...places].map(([node, place]) => [node, place.map((v, k) => v / total - (average.get(node)! / total) * centre[k])] as [number, Vec3]);
   for (const [node, w] of average) average.set(node, w / total);
-  return { average, area: total };
+  const second = square.map((row, i) => row.map((v, j) => v / total - centre[i] * centre[j]));
+  const trace = second[0][0] + second[1][1] + second[2][2];
+  const inertia = second.map((row, i) => row.map((v, j) => (i === j ? trace : 0) - v));
+  const spread = (moment: Vec3): [number, Vec3][] => {
+    const rate = solveSmall(inertia, moment);
+    return arms.map(([node, arm]) => [node, cross(rate, arm)]);
+  };
+  const turn = (u: Float64Array) => {
+    const sum: Vec3 = [0, 0, 0];
+    for (const [node, arm] of arms) cross(arm, [u[node * 3], u[node * 3 + 1], u[node * 3 + 2]]).forEach((v, k) => { sum[k] += v; });
+    return solveSmall(inertia, sum);
+  };
+  return { average, area: total, centre, spread, turn };
 }
 
 export function nodePosition(grid: Grid, lattice: number): Vec3 {

@@ -38,6 +38,8 @@ export interface Study {
   loaded: FaceRef[];
   /** The total force on the loaded faces, N, along the part's x, y and z. */
   force: Vec3;
+  /** A moment on the loaded faces, N·m, about the part's x, y and z through their common middle. Absent when there is none. */
+  moment?: Vec3;
   material: Material;
   /** Brick size, mm. Null lets the page choose. */
   cell: number | null;
@@ -140,7 +142,7 @@ export function readStudy(value: unknown): Study | undefined {
   if (!isRecord(value) || value.version !== 1 || (value.frame !== undefined && value.frame !== 'part')) return undefined;
   const fallback = newStudy();
   const material = isRecord(value.material) ? value.material : {};
-  const print = readPrint(value.print), limits = readLimits(value.limits), goal = readGoal(value.goal);
+  const moment = readPoint(value.moment), print = readPrint(value.print), limits = readLimits(value.limits), goal = readGoal(value.goal);
   const list = (items: unknown) => (Array.isArray(items) ? items.slice(0, 50) : []);
   return {
     version: 1,
@@ -153,6 +155,7 @@ export function readStudy(value: unknown): Study | undefined {
     }),
     loaded: list(value.loaded).flatMap((item) => readFace(item) ?? []),
     force: readPoint(value.force) ?? fallback.force,
+    ...(moment?.some((v) => v !== 0) && { moment }),
     material: {
       young: finite(material.young, fallback.material.young, 1e-6),
       poisson: finite(material.poisson, fallback.material.poisson, -0.99, 0.499),
@@ -316,7 +319,7 @@ export function studyProblem(study: Study): string | undefined {
   if (!study.loaded.length) return 'Pick a face that is loaded.';
   if (study.held.some((face) => face.hold === 'slides' && face.shape)) return 'A round face cannot slide. Set it to cannot move.';
   if (study.held.some((face) => face.hold === 'slides' && squareAxis(face.normal) < 0)) return 'A sliding face has to be square to x, y or z. Make it fixed, or turn the part.';
-  if (!study.force.some((v) => v !== 0)) return 'Give a force that is not zero.';
+  if (![...study.force, ...(study.moment ?? [])].some((v) => v !== 0)) return 'Give a force or a moment that is not zero.';
   return undefined;
 }
 
@@ -328,14 +331,14 @@ export function studyJob(study: Study, surface: Surface, cell: number): StudyJob
       faces: [face.index],
       axes: face.hold === 'fixed' ? [true, true, true] : [0, 1, 2].map((k) => k === squareAxis(face.normal)) as Axes,
     })),
-    loads: [{ faces: study.loaded.map((face) => face.index), force: study.force }],
+    loads: [{ faces: study.loaded.map((face) => face.index), force: study.force, ...(study.moment && { moment: study.moment.map((v) => v * 1000) as Vec3 }) }],
     ...(study.print?.solve && { print: { rotation: layFlat(study.print.down, study.print.spin), profile: study.print.profile, core: study.print.core ?? guessedCore(study.print) } }),
   };
 }
 
 /** Everything an answer depends on. An answer is only shown while this is still the same. */
-export function studyKey({ part, geometry, held, loaded, force, material, print }: Study) {
-  return JSON.stringify([part, geometry, held.map((face) => [face.index, face.hold]), loaded.map((face) => face.index), force, material, print?.solve ? print : null]);
+export function studyKey({ part, geometry, held, loaded, force, moment, material, print }: Study) {
+  return JSON.stringify([part, geometry, held.map((face) => [face.index, face.hold]), loaded.map((face) => face.index), force, moment, material, print?.solve ? print : null]);
 }
 
 /** Which way a face looks, such as "+X" or "slanted", or the line it goes round, such as "round Z". */

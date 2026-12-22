@@ -28,10 +28,11 @@ export type Axes = [boolean, boolean, boolean];
 /** Hold a set of flat faces, or the mesh node nearest to a point, along the axes that are true. */
 export type Support = { faces: number[]; axes: Axes } | { point: Vec3; axes: Axes };
 
-/** A total force in N, spread evenly over the area of the faces. */
+/** A total force in N, spread evenly over the area of the faces, and a moment in N·mm about their common middle, right-handed about x, y and z. */
 export interface Load {
   faces: number[];
   force: Vec3;
+  moment?: Vec3;
 }
 
 export interface FeaLimits {
@@ -112,12 +113,16 @@ export interface StudyResult {
   massGrams: number;
   /** Movement of each load's faces, averaged over their area, mm. */
   loadedFaces: Vec3[];
+  /** How far each load's faces turn as a whole about x, y and z, radians. A moment times this is twice the energy it puts in. */
+  turns: Vec3[];
   maxDisplacement: number;
   strainEnergy: number;
+  /** Only for a part taken as printed: the share of the energy that is in shear, 0 for a pull and 1 for a twist (twist.ts). */
+  shearShare?: number;
   applied: Vec3;
   /** Force on the part from each support, N, in the order given. */
   reactions: Vec3[];
-  /** |applied + reactions| over |applied|, and the same for the moments about the middle of the part (over |applied| times its diagonal). */
+  /** |applied + reactions| over the size of the load, and the same for the moments about the middle of the part (over that size times its diagonal). A moment counts as the force that makes it over the diagonal. */
   forceImbalance: number;
   momentImbalance: number;
   probes: Probe[];

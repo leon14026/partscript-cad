@@ -18,10 +18,13 @@ export function rampColor(share: number) {
   return [0, 1, 2].map((k) => rampColors[low][k] + (at - low) * (rampColors[low + 1][k] - rampColors[low][k]));
 }
 
-/** How many times to enlarge a movement so that it shows as about a twelfth of the part: 1, 2 or 5 times a power of ten. */
-export function autoMagnify(diagonal: number, movement: number) {
+/**
+ * How many times to enlarge a movement so that it shows as about a twelfth of the part: 1, 2 or 5 times a power of ten. A turn, radians, is
+ * drawn as at most half a radian: every point goes on in a straight line, so a shaft that is drawn turned further looks thicker than it is.
+ */
+export function autoMagnify(diagonal: number, movement: number, turn = 0) {
   if (!(movement > 0)) return 1;
-  const wanted = diagonal / 12 / movement;
+  const wanted = Math.min(diagonal / 12 / movement, turn > 0 ? 0.5 / turn : Infinity);
   const power = 10 ** Math.floor(Math.log10(wanted));
   const nice = (wanted / power >= 5 ? 5 : wanted / power >= 2 ? 2 : 1) * power;
   return Math.max(1, Number(nice.toPrecision(1)));
@@ -111,6 +114,24 @@ export function forceLines({ centre, normal }: FaceRef, force: Vec3, length: num
   const [u, v] = across(dir);
   const barbs = [u, v].flatMap((side) => [1, -1].map((sign) => along(tip, [dir, -length / 4], [side, sign * length / 9])));
   return [...tail, ...tip, ...barbs.flatMap((barb) => [...tip, ...barb])];
+}
+
+/**
+ * The arrow of a moment: most of a circle round the axis of the moment, the way it turns by the right hand. It stands off the faces by half
+ * its radius, or it would lie in the end of a shaft and not show.
+ */
+export function momentLines(faces: FaceRef[], moment: Vec3, radius: number, moved: Vec3 = [0, 0, 0]) {
+  const size = norm(moment);
+  if (!(size > 0) || !faces.length) return [];
+  const area = faces.reduce((sum, face) => sum + face.area, 0);
+  const middle = (of: (face: FaceRef) => Vec3) => [0, 1, 2].map((k) => faces.reduce((sum, face) => sum + of(face)[k] * face.area, 0) / area) as Vec3;
+  const centre = along(middle((face) => face.centre), [moved, 1], [middle((face) => (face.shape ? [0, 0, 0] : face.normal)), radius / 2]);
+  const axis = moment.map((v) => v / size) as Vec3, [u, v] = across(axis);
+  const at = (degrees: number, r = radius, lift = 0) => along(centre, [u, r * Math.cos((degrees * Math.PI) / 180)], [v, r * Math.sin((degrees * Math.PI) / 180)], [axis, lift]);
+  const lines: number[] = [];
+  for (let a = 0; a < 300; a += 15) lines.push(...at(a), ...at(a + 15));
+  for (const [r, lift] of [[0.8, 0], [1.2, 0], [1, 0.2], [1, -0.2]]) lines.push(...at(300), ...at(275, radius * r, radius * lift));
+  return lines;
 }
 
 /** What fills a layer: walls, solid layers and infill. */

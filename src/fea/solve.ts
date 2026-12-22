@@ -6,7 +6,8 @@ import { buildLevel, dot, freeTimes, hold, stiffnessTimes, type Level } from './
 import { jacobi, multigrid, type Preconditioner } from './multigrid.ts';
 import { leastCore, printedFilling } from './mix.ts';
 import { nodeStresses } from './stress.ts';
-import { movedSkin, movementAt } from './skin.ts';
+import { shearShare } from './twist.ts';
+import { largestMovement, movedSkin, movementAt } from './skin.ts';
 import { clock, defaultLimits, type Clock, type FeaProgress, type Material, type Probe, type StudyJob, type StudyResult } from './types.ts';
 import { checkSurface, fillGrid, fitGrid, joinedGroups, surfaceBounds, thinShare, type Grid } from './voxel.ts';
 
@@ -45,8 +46,9 @@ function checkInput({ material, cell, loads, supports, print, probes }: StudyJob
   if (poisson > 0.45) throw new CadError("Poisson's ratio above 0.45 needs a different kind of element. Rubber-like materials such as TPU are not supported.");
   if (!(density > 0) || !Number.isFinite(density)) throw new CadError('The density must be a positive number of g/cm³. PLA is about 1.24.');
   if (!(cell > 0) || !Number.isFinite(cell)) throw new CadError('The brick size must be a positive number of mm.');
-  if (!loads.length || loads.some(({ force }) => force.some((v) => !Number.isFinite(v))) || !loads.some(({ force }) => Math.hypot(...force) > 0)) {
-    throw new CadError('Give a force that is not zero.');
+  const given = loads.map(({ force, moment }) => [...force, ...(moment ?? [])]);
+  if (!given.length || given.some((load) => load.some((v) => !Number.isFinite(v))) || !given.some((load) => Math.hypot(...load) > 0)) {
+    throw new CadError('Give a force or a moment that is not zero.');
   }
   if (print && !(print.core > 0 && print.core <= 1)) throw new CadError('The stiffness of the infill must be above 0 and at most 100% of the solid plastic.');
   // The stress at a point of a mixed brick is neither that of the plastic nor that of the core.
@@ -176,10 +178,11 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
   hold(level, held);
 
   const force = new Float64Array(level.nodes * 3);
-  const averages = loads.map((load) => faceAverage(surface, load.faces, grid, level, cellOf).average);
+  const carried = loads.map((load) => faceAverage(surface, load.faces, grid, level, cellOf));
   const applied: Vec3 = [0, 0, 0];
-  loads.forEach(({ force: total }, l) => {
-    for (const [node, w] of averages[l]) for (let a = 0; a < 3; a++) force[node * 3 + a] += w * total[a];
+  loads.forEach(({ force: total, moment }, l) => {
+    for (const [node, w] of carried[l].average) for (let a = 0; a < 3; a++) force[node * 3 + a] += w * total[a];
+    if (moment && Math.hypot(...moment) > 0) for (const [node, push] of carried[l].spread(moment)) for (let a = 0; a < 3; a++) force[node * 3 + a] += push[a];
     for (let a = 0; a < 3; a++) applied[a] += total[a];
   });
   const free = force.map((v, i) => (held[i] ? 0 : v));
@@ -224,9 +227,7 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
     moment[b] += (p[c] - middle[c]) * value;
     moment[c] -= (p[b] - middle[b]) * value;
   };
-  let maxDisplacement = 0;
   for (let node = 0; node < level.nodes; node++) {
-    maxDisplacement = Math.max(maxDisplacement, Math.hypot(u[node * 3], u[node * 3 + 1], u[node * 3 + 2]));
     for (let a = 0; a < 3; a++) {
       const i = node * 3 + a;
       if (force[i]) add(node, a, force[i]);
@@ -236,14 +237,14 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
       add(node, a, reaction);
     }
   }
-  const size = Math.max(...loads.map(({ force: total }) => Math.hypot(...total)));
   const diagonal = Math.hypot(...bounds.min.map((v, k) => bounds.max[k] - v));
+  const size = Math.max(...loads.map(({ force: total, moment = [0, 0, 0] }) => Math.hypot(...total, Math.hypot(...moment) / diagonal)));
   const forceImbalance = Math.hypot(...sum) / size, momentImbalance = Math.hypot(...moment) / (size * diagonal);
   if (!(forceImbalance < acceptedImbalance && momentImbalance < acceptedImbalance)) {
     throw new CadError('The reactions do not balance the load, so the answer is not shown. Try another brick size.');
   }
 
-  const loadedFaces = averages.map((average) => {
+  const loadedFaces = carried.map(({ average }) => {
     const mean: Vec3 = [0, 0, 0];
     for (const [node, w] of average) for (let a = 0; a < 3; a++) mean[a] += w * u[node * 3 + a];
     return mean;
@@ -256,8 +257,9 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
     else for (let q = 0; q < 8; q++) sum += level.parts[level.partOf[cell] * 8 + q];
     return sum;
   };
-  let stress;
+  let stress, shear;
   if (printed) {
+    shear = shearShare(level, grid, u, printed.shares, job.print!.rotation, job.material.poisson);
     const fixtures = new Uint8Array(level.nodes);
     for (let i = 0; i < held.length; i++) if (held[i] || force[i]) fixtures[Math.floor(i / 3)] = 1;
     stress = plasticStress(level, grid, u, printed.shares, job.print!.rotation, fixtures);
@@ -269,9 +271,9 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
     activeCells: active, nodes: level.nodes, freedoms,
     lattice: level.lattice, displacement: Float32Array.from(u),
     surfaceVolume, cellVolume, massGrams: massOf(printed?.plan.plastic ?? surfaceVolume, job.material),
-    loadedFaces, maxDisplacement, strainEnergy: dot(u, internal) / 2,
+    loadedFaces, turns: carried.map(({ turn }) => turn(u)), maxDisplacement: largestMovement(surface, grid, level, cellOf, u), strainEnergy: dot(u, internal) / 2,
     applied, reactions, forceImbalance, momentImbalance, probes, thinShare: thinShare(fill, grid.n), supportGap,
-    ...(stress && { stress, overAir: printed!.plan.unsupported }),
+    ...(stress && { stress, shearShare: shear, overAir: printed!.plan.unsupported }),
     ...(job.skin ? { skin: movedSkin(surface, grid, level, cellOf, u, nodeStresses(level, grid, u, plastic)) } : {}),
     iterations, residual, levels: levels.length, estimatedBytes, allocatedBytes,
     milliseconds: { mesh: meshed - began, setup: ready - meshed, solve: solved - ready, total: done - began },

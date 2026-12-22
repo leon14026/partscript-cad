@@ -1217,6 +1217,7 @@ with sync_playwright() as p:
         # Half a turn, to see the other three sides.
         box = tab.locator('.canvas-host canvas').bounding_box()
         x, y = box['x'] + 80, box['y'] + box['height'] - 60
+        box_height = box['height']
         tab.mouse.move(x, y)
         tab.mouse.down()
         tab.mouse.move(x + box['height'] / 4, y, steps=4)
@@ -1232,7 +1233,7 @@ with sync_playwright() as p:
         for i in range(card.locator('.analyse-face select').count()):
             card.locator('.analyse-face select').nth(i).select_option('slides')
         for axis, value in (('X', '100'), ('Z', '0')):
-            card.locator('.analyse-row').get_by_label(axis, exact=True).fill(value)
+            card.locator('.analyse-force').get_by_label(axis, exact=True).fill(value)
         tab.mouse.move(5, 5)
         before = picture()
 
@@ -1295,7 +1296,7 @@ with sync_playwright() as p:
         tab.reload()
         tab.wait_for_selector('.output-message.success', timeout=120000)
         tab.click('button[aria-label="Analyse"]')
-        if card.locator('.analyse-face').count() != 4 or card.locator('.analyse-row').get_by_label('X', exact=True).input_value() != '100':
+        if card.locator('.analyse-face').count() != 4 or card.locator('.analyse-force').get_by_label('X', exact=True).input_value() != '100':
             problems.append(f'{name}: the study should come back after a reload: {card.inner_text()!r}')
         elif (moved := solved()) != '0.05':
             problems.append(f'{name}: the reopened study gives {moved}')
@@ -1386,6 +1387,41 @@ with sync_playwright() as p:
         faces = card.locator('.analyse-face')
         if faces.count() != 1 or 'round X' not in faces.inner_text() or faces.locator('option').count() != 1:
             problems.append(f'{name}: the side of a rod should be picked as a round face: {card.inner_text()!r}')
+        # A moment: 1 N·m twists the rod by 1000 x 100 / (769.2 x 981.7) = 0.1324 rad, 7.59°.
+        card.get_by_role('button', name='Clear').click()
+        card.locator('.analyse-pick', has_text='Loaded').click()
+        tab.mouse.click(*at(100, 5, 5, front))
+        tab.mouse.move(x, y)
+        tab.mouse.down()
+        tab.mouse.move(x + box_height / 4, y, steps=4)
+        tab.mouse.move(x + box_height / 2, y, steps=4)
+        tab.mouse.up()
+        card.locator('.analyse-pick', has_text='Fixed').click()
+        tab.mouse.click(*at(0, 5, 5, back))
+        card.get_by_label('Brick size').fill('')
+        card.locator('summary', has_text='Material').click()
+        for axis in ('X', 'Y', 'Z'):
+            card.locator('.analyse-force').get_by_label(axis, exact=True).fill('0')
+        flat = picture()
+        card.locator('.analyse-moment').get_by_label('X', exact=True).fill('1')
+        if picture() == flat:
+            problems.append(f'{name}: a moment should be drawn as an arrow')
+        solved()
+        turned = float(card.locator('.analyse-turn tbody td').first.inner_text())
+        if not 7.4 < turned < 7.75:
+            problems.append(f'{name}: 1 N·m should turn the rod by 7.6°, the card says {turned}')
+        tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}twist.png")
+        # As printed it turns more, with a range, and the limits are given as moments.
+        card.get_by_label('Take the part as').select_option('printed')
+        solved()
+        words = card.locator('.analyse-results').inner_text()
+        if float(card.locator('.analyse-turn tbody td').first.inner_text()) < 1.1 * turned or 'in a real print between' not in words:
+            problems.append(f'{name}: a printed rod should turn more, with a range: {words!r}')
+        card.locator('.analyse-damage').evaluate('(more) => { more.open = true; }')
+        damage.get_by_label('Limit, slide between layers').fill('30')
+        if 'N·m' not in damage.locator('table').inner_text():
+            problems.append(f'{name}: with a moment alone the limit is reached at a moment: {damage.inner_text()!r}')
+        tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}twist-printed.png")
         tab.close()
         print(f'{name}: checked')
 

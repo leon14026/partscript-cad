@@ -100,7 +100,7 @@ export interface ModeCheck {
   limit: number | null;
   /** Stress over limit, or null without a limit. */
   ratio: number | null;
-  /** The total force that would bring this stress to its limit, N, if nothing else gave way first. Null when there is no telling. */
+  /** The load that would bring this stress to its limit, in the unit it was given in, if nothing else gave way first. Null when there is no telling. */
   force: number | null;
 }
 

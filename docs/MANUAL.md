@@ -652,18 +652,26 @@ allow_overlap(): give two part names in quotes, for example allow_overlap("shaft
 
 ## 11. Analyse
 
-Press **Analyse** in the preview toolbar to see how far one part bends under a force. You say which faces are held and which are pushed, and the page works out the movement of the whole part and draws it.
+Press **Analyse** in the preview toolbar to see how far one part bends or twists under a load. You say which faces are held and which are pushed, and the page works out the movement of the whole part and draws it.
 
 **It treats the part as solid plastic, the same in every direction,** unless you choose **as printed** (below). A print with infill moves more than a solid part. It does not say whether the part breaks. Compare designs with it, and test a part that matters.
 
 1. **Pick the fixed faces.** Click a face of the part, flat or round, such as the wall of a screw hole. It turns green. Click it again to take it out.
 2. **Pick the loaded faces.** Press **Loaded faces** and click where the force acts. An arrow shows its direction.
 3. **Give the total force** in newtons, along the X, Y and Z of the part. A kilogram weighs about 10 N, so a hanging kilogram is `-10` in Z. The force is spread evenly over all the loaded faces together. It is not applied to each of them.
-4. **Press Solve.** The code can still be edited while it runs, and **Cancel analysis** stops it.
+4. **Give a moment** when something twists or tips the faces, in newton metres about the X, Y and Z of the part. Leave it at 0 when nothing does. For a moment alone, set the force to 0.
+5. **Press Solve.** The code can still be edited while it runs, and **Cancel analysis** stops it.
 
 **A face that is held** either **cannot move** at all, as if it were glued to something that does not give, or **can slide**: it stays in its plane and moves freely along it, as if it lay on ice. A face that slides has to be flat and square to X, Y or Z. The part must not be free to drift or turn, and the page says so when it is.
 
 **A hole.** A hole whose wall is fixed behaves as if a rigid pin were glued into it. A real screw lets go on one side and presses on the other, so the real part moves more. A force on the wall of a hole is spread over all of it in the same way. Bricks make a round wall into steps: for a hole of 10 mm the movement was within 2% with bricks of 0.7 mm, 6% with 1 mm and 7% with 1.5 mm in a test with a known answer. Take about fourteen bricks across the hole when it matters.
+
+**A moment.** Hanging 500 g from an arm of 100 mm is 5 N × 0.1 m = `0.5` N·m. A moment about X twists a shaft that lies along X, and bends a beam that lies along Y or Z. It turns the loaded faces about their common middle, the way the curved arrow goes. By the right hand: the thumb points along the axis and the fingers curl the way it turns. The faces may bend, as if the load were glued on with something soft, so a stiff plate or a hub on the real part makes it move a little less.
+
+- **Turned** gives how far the loaded faces turn, in degrees about X, Y and Z.
+- For a part taken **as printed** the page adds a range. How well a print resists twisting is not measured on your filament, and in published tests on plastic without fibres it was between about 0.8 and 1.05 times what the page takes. Plastic with carbon fibre can be far softer in a twist, so do not use the range for it.
+- A twist is mostly carried by the walls. Extra walls help much more than extra infill.
+- Turns of more than about 10° are only rough, and the card says so.
 
 **Material and bricks.** The stiffness, Poisson's ratio and density start at round numbers for solid PLA. They are not measured on your filament. The part is filled with small bricks to do the sums, and **Brick size** sets how small. Left empty, the page picks one from the size of the part and how thick its walls usually are. Thin walls need at least five bricks through their thickness, or they look stiffer than they are, and the card says when they have fewer.
 
@@ -692,6 +700,14 @@ cube([100, 10, 10]);
 
 Hold the three faces at −X, −Y and −Z, set each of them to **can slide**, load the +X face, and give 100 N in X and 0 in Y and Z. **Loaded** reads 0.05 in X.
 
+A rod that twists has a textbook answer too. It turns by T × L / (G × J), with G = E / (2 × (1 + ν)). Here that is 1,000 × 100 / (769 × 982) = 0.132, in radians, which is 7.6°:
+
+```scad
+rotate([0, 90, 0]) cylinder(d = 10, h = 100);
+```
+
+Hold the −X face, load the +X face, set the force to 0 and give a moment of `1` in X. **Turned** reads about 7.6 in X.
+
 **Print and layers.** This part of the panel shows how a slicer would fill the part. It needs no fixed or loaded faces. Solve uses it when **Take the part as** is set to **as printed**.
 
 1. Press **Side on the bed** and click the flat face the part is printed on. Until you do, it is the side at the bottom of the drawing. The grey outline is the bed, one arrow points up, away from it, and the other points along the X of the printer. **Turn on the bed** spins the part on it. The force stays with the part and does not turn.
@@ -708,11 +724,11 @@ The panel gives the plastic in grams, from the density under **Material and bric
 **Stress in the plastic.** Under the numbers of a part solved as printed. It is a first version, and **it cannot say that a part is safe.** It gives the stress in the walls and solid layers in four ways: **pull along layers**, **pressure**, **pull between layers** and **slide between layers**. Prints usually part between the layers first, so compare those two when you choose which side goes on the bed.
 
 - Each number is a stress that at least 8 mm³ of the plastic reaches, about a cube of 2 mm. In a sharp corner the very highest stress only grows as the bricks get smaller, and means nothing.
-- **Limits** are empty, because none is measured. Give one that was measured on your filament and printer, and the card says at which total force the stress would reach it: a stress of 26 MPa at 100 N reaches 40 MPa at about 150 N. Something else may give way before that.
+- **Limits** are empty, because none is measured. Give one that was measured on your filament and printer, and the card says at which total force the stress would reach it: a stress of 26 MPa at 100 N reaches 40 MPa at about 150 N. With a moment alone it gives the moment, and with both how many times the whole load. Something else may give way before that.
 - It does not check the infill, thin walls that buckle, or walls that come off the infill.
 - Solve again with another brick size. The card says whether the stresses stayed the same.
 
-**Compare print settings.** Open it when the part is taken **as printed**. Give the most the part may move, and press **Compare**. The page solves the part as it is, then with one more wall, one more solid layer above and below, 10% more infill, and printed on its other sides. The force stays the same.
+**Compare print settings.** Open it when the part is taken **as printed**. Give the most the part may move, and press **Compare**. The page solves the part as it is, then with one more wall, one more solid layer above and below, 10% more infill, and printed on its other sides. The load stays the same.
 
 - The lightest that **meets it** is number 1. Prints within 1% of the same weight share a number.
 - **Numbers may be off by** starts at 30%, because no stiffness is measured yet. A print that is within the limit only if the numbers are right says **cannot tell**.

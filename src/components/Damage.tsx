@@ -5,9 +5,9 @@ import { NumberField, text } from './fields.tsx';
 
 const titles: Record<Mode, string> = { pull: 'Pull along layers', press: 'Pressure', open: 'Pull between layers', slide: 'Slide between layers' };
 
-export function Damage({ stress, previous, limits, force, onLimits }: { stress: PlasticStress; previous?: PlasticStress; limits?: Limits; force: number; onLimits(limits: Limits): void }) {
+export function Damage({ stress, previous, limits, load, onLimits }: { stress: PlasticStress; previous?: PlasticStress; limits?: Limits; load: { size: number; unit: string }; onLimits(limits: Limits): void }) {
   const given = limits ?? noLimits();
-  const { rows, verdict, missing } = checkDamage(stress, given, force);
+  const { rows, verdict, missing } = checkDamage(stress, given, load.size);
   const over = rows.filter(({ ratio }) => ratio !== null && ratio >= 1);
   const highest = Math.max(...rows.map((row) => row.stress));
   // Only what matters: a stress of nearly nothing has no place worth naming.
@@ -20,7 +20,7 @@ export function Damage({ stress, previous, limits, force, onLimits }: { stress: 
         <thead><tr><th scope="col">MPa</th><th scope="col">Reaches</th><th scope="col">Limit at</th></tr></thead>
         <tbody>{rows.map((row) => (
           <tr key={row.mode} title={`Highest at ${stress.spots[row.mode].at.map((v) => text(Math.round(v * 10) / 10)).join(', ')} mm`}>
-            <th scope="row">{titles[row.mode]}</th><td>{row.stress < highest / 1000 ? '0' : text(row.stress)}</td><td>{row.force === null ? 'unknown' : `${text(Number(row.force.toPrecision(2)))} N`}</td>
+            <th scope="row">{titles[row.mode]}</th><td>{row.stress < highest / 1000 ? '0' : text(row.stress)}</td><td>{row.force === null ? 'unknown' : `${text(Number(row.force.toPrecision(2)))} ${load.unit}`}</td>
           </tr>
         ))}</tbody>
       </table>

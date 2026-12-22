@@ -6,8 +6,9 @@ import { FeaClient } from '../fea/client.ts';
 import { bandColors, bandedPlot, besideFace, highest, skinValues, type Quantity } from '../fea/contour.ts';
 import { steadyWithin, type Limits } from '../fea/damage.ts';
 import { layFlat } from '../fea/layers.ts';
-import { autoMagnify, fixtureLines, forceLines, movedPositions, probeSkin, ramp, skinColors, studyColors, type SkinHit } from '../fea/plot.ts';
+import { autoMagnify, fixtureLines, forceLines, momentLines, movedPositions, probeSkin, ramp, skinColors, studyColors, type SkinHit } from '../fea/plot.ts';
 import { checkStudy, facing, layOnBed, newPrint, newStudy, partProblem, studyJob, studyKey, studyProblem, suggestedCell, toggleFace, type FaceRef, type Hold, type Study } from '../fea/study.ts';
+import { turnRange } from '../fea/twist.ts';
 import type { FeaProgress, StudyResult } from '../fea/types.ts';
 import type { Hit } from '../picking.ts';
 import { candidates, type Outcome } from '../fea/compare.ts';
@@ -158,7 +159,7 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
 
   const skin = shown?.result.skin;
   const diagonal = mesh ? Math.hypot(...mesh.bounds.max.map((v, k) => v - mesh.bounds.min[k])) : 1;
-  const auto = shown ? autoMagnify(diagonal, shown.result.maxDisplacement) : 1;
+  const auto = shown ? autoMagnify(diagonal, shown.result.maxDisplacement, length(shown.result.turns[0])) : 1;
   const scale = magnify ?? auto;
   const plotting = !!skin && plotOn;
   // The one part of a model needs no pick before its layers can be shown.
@@ -192,7 +193,7 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
       faces: [...study.held.map(({ index }) => ({ index, color: studyColors.held })), ...study.loaded.map(({ index }) => ({ index, color: studyColors.loaded }))],
       lines: [
         { points: Float32Array.from(study.held.flatMap((face) => fixtureLines(face, diagonal / 18))), color: studyColors.held },
-        { points: Float32Array.from(study.loaded.flatMap((face) => forceLines(face, study.force, diagonal / 6, moved))), color: studyColors.loaded },
+        { points: Float32Array.from(study.loaded.flatMap((face) => forceLines(face, study.force, diagonal / 6, moved)).concat(momentLines(study.loaded, study.moment ?? [0, 0, 0], diagonal / 8, moved))), color: studyColors.loaded },
         ...print.lines,
       ],
       plot: plotting ? plot : print.plot,
@@ -261,18 +262,28 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
         </button>}
       </header>
       <p className="measure-hint">{printing
-        ? 'How far one printed part bends under a force, with its walls, solid layers and infill. The stiffness numbers are not measured yet, so compare designs with it and do not trust the millimetres.'
-        : 'How far one solid part bends under a force. A print with infill moves more: choose “as printed” to see it.'}</p>
+        ? 'How far one printed part bends or twists under a load, with its walls, solid layers and infill. The stiffness numbers are not measured yet, so compare designs with it and do not trust the millimetres.'
+        : 'How far one solid part bends or twists under a load. A print with infill moves more: choose “as printed” to see it.'}</p>
       {single ? <p className="measure-error" role="alert">{single}</p> : <>
         {checked!.lost.map((line) => <p className="measure-note" role="alert" key={line}>{line}</p>)}
         {faceList(study.held, 'held')}
         {faceList(study.loaded, 'loaded')}
-        <fieldset className="analyse-row">
+        <fieldset className="analyse-row analyse-force">
           <legend>Total force, N, along the axes of the part</legend>
           {(['X', 'Y', 'Z'] as const).map((axis, k) => (
             <NumberField key={axis} label={axis} value={study.force[k]} onChange={(value) => change({ force: study.force.map((v, i) => (i === k ? value ?? 0 : v)) as Vec3 })}/>
           ))}
         </fieldset>
+        <fieldset className="analyse-row analyse-moment">
+          <legend>Moment, N·m, about the axes of the part</legend>
+          {(['X', 'Y', 'Z'] as const).map((axis, k) => (
+            <NumberField key={axis} label={axis} value={study.moment?.[k] ?? 0} onChange={(value) => {
+              const moment = (study.moment ?? [0, 0, 0]).map((v, i) => (i === k ? value ?? 0 : v)) as Vec3;
+              change({ moment: moment.some((v) => v !== 0) ? moment : undefined });
+            }}/>
+          ))}
+        </fieldset>
+        {study.moment && <p className="measure-hint">It turns the loaded faces about their common middle, the way the curved arrow goes. {length(study.force) > 0 ? 'The force acts as well. Set it to 0 for a moment alone.' : 'No force acts.'}</p>}
         <details className="analyse-more">
           <summary>Material and bricks <span>{text(study.material.young)} MPa · {cell === null ? '' : `${text(cell)} mm`}</span></summary>
           <NumberField label="Stiffness E" unit="MPa" min={0} value={study.material.young} onChange={(value) => value !== null && change({ material: { ...study.material, young: value } })}/>
@@ -309,6 +320,32 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
   ) : null;
 
   return { view, card, onPick, onSight };
+}
+
+/** What the limits of the plastic are given in: newtons, newton metres, or times the whole load when both act. */
+function loadOf({ force, moment }: Study) {
+  if (!moment) return { size: length(force), unit: 'N' };
+  return length(force) > 0 ? { size: 1, unit: '× the load' } : { size: length(moment), unit: 'N·m' };
+}
+
+const degrees = (v: number) => (v * 180) / Math.PI;
+/** Past this a real point goes round on a circle, and the solver moves it in a straight line. Degrees. */
+const largestTurn = 10;
+
+/** How far the loaded faces turn. `alone` is false when a force acts too. */
+function Turned({ result, moment, alone }: { result: StudyResult; moment: Vec3; alone: boolean }) {
+  const turn = result.turns[0].map(degrees) as Vec3, size = length(moment);
+  const about = Math.abs(turn.reduce((sum, v, k) => sum + v * moment[k], 0) / size);
+  const short = (v: number) => text(Number(v.toPrecision(3)));
+  const [least, most] = turnRange(about, alone ? result.shearShare ?? 0 : 1);
+  return <>
+    <table className="analyse-turn">
+      <thead><tr><th scope="col">Degrees</th><th scope="col">X</th><th scope="col">Y</th><th scope="col">Z</th><th scope="col">Total</th></tr></thead>
+      <tbody><Row title="Turned" value={turn}/></tbody>
+    </table>
+    {result.shearShare !== undefined && most - least > 0.01 * about && <p className="measure-note">About the moment it turns <strong>{short(about)}°</strong>, and in a real print between {short(least)}° and {short(most)}°. How well a print resists twisting is not measured yet. This comes on top of the doubt about its stiffness.</p>}
+    {length(turn) > largestTurn && <p className="measure-note">That is a large turn. The page is made for small ones, so take the angle as a rough one.</p>}
+  </>;
 }
 
 interface ResultsProps {
@@ -382,21 +419,22 @@ function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, au
       <table>
         <thead><tr><th scope="col">mm</th><th scope="col">X</th><th scope="col">Y</th><th scope="col">Z</th><th scope="col">Total</th></tr></thead>
         <tbody>
-          <Row title="Loaded" value={result.loadedFaces[0]}/>
+          <Row title="Loaded" value={result.loadedFaces[0]} of={most}/>
           {probe && <Row title="Point" value={probe.movement}/>}
         </tbody>
       </table>
+      {study.moment && <Turned result={result} moment={study.moment} alone={!(length(study.force) > 0)}/>}
       {plotOn && <p className="measure-hint">{probe ? `The point is at ${probe.at.map((v) => text(Math.round(v * 1000) / 1000)).join(', ')} mm.` : 'Click the part to read a point.'}{probe && values && <> The stress there is <strong>{text(Number(probe.weights.reduce((sum, w, q) => sum + w * values[probe.corner + q], 0).toPrecision(3)))} MPa</strong>.</>}</p>}
       <table>
         <thead><tr><th scope="col">N</th><th scope="col">X</th><th scope="col">Y</th><th scope="col">Z</th><th scope="col">Total</th></tr></thead>
         <tbody>
           <Row title="Force" value={result.applied}/>
-          {result.reactions.map((reaction, i) => <Row key={i} title={`Held ${facing(study.held[i])}`} value={reaction} of={length(result.applied)}/>)}
+          {result.reactions.map((reaction, i) => <Row key={i} title={`Held ${facing(study.held[i])}`} value={reaction} of={length(result.applied) + (1000 * length(study.moment ?? [0, 0, 0])) / Math.hypot(...result.grid.cells.map((n, k) => n * result.grid.size[k]))}/>)}
         </tbody>
       </table>
-      <p className="measure-hint">Converged in {result.iterations} steps, and the forces balance within {(100 * result.forceImbalance).toPrecision(1)}%. {result.activeCells.toLocaleString('en-US')} bricks of {text(cell)} mm, {(result.milliseconds.total / 1000).toFixed(1)} s. The part weighs {text(result.massGrams)} g.</p>
+      <p className="measure-hint">Converged in {result.iterations} steps, and the loads balance within {(100 * Math.max(result.forceImbalance, result.momentImbalance)).toPrecision(1)}%. {result.activeCells.toLocaleString('en-US')} bricks of {text(cell)} mm, {(result.milliseconds.total / 1000).toFixed(1)} s. The part weighs {text(result.massGrams)} g.</p>
       {study.print?.solve && <p className="measure-note">Taken as printed, with stiffness numbers that are not measured. Compare designs with it.</p>}
-      {result.stress && <Damage stress={result.stress} previous={previous?.result.stress} limits={study.limits} force={length(result.applied)} onLimits={onLimits}/>}
+      {result.stress && <Damage stress={result.stress} previous={previous?.result.stress} limits={study.limits} load={loadOf(study)} onLimits={onLimits}/>}
       {previous && <p className="measure-hint">With {text(previous.cell)} mm bricks it was {text(previous.result.maxDisplacement)} mm, {Math.abs(change!) < 0.05 ? 'the same' : `so this is ${text(Number(Math.abs(change!).toFixed(1)))}% ${change! > 0 ? 'more' : 'less'}`}.</p>}
       {result.thinShare > 0.02 && !(plotOn && peak) && <p className="measure-note">{Math.round(100 * result.thinShare)}% of the part has fewer than five bricks through its thickness. Thin walls then look stiffer than they are. Use a smaller brick size.</p>}
       {slack && <p className="measure-note">A fixed face is not in line with the bricks, so what is held lies up to {text(result.supportGap)} mm away from it. Smaller bricks bring it closer.</p>}

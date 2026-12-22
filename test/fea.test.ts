@@ -187,7 +187,7 @@ test('a study that cannot be trusted is refused with what to change', () => {
   refuse({ supports: [{ point: [0, 0, 0], axes: [true, true, true] }] }, /can still turn about/);
   refuse({ supports: [{ faces: [99], axes: [true, true, true] }] }, /fixed face is not on this part/);
   refuse({ loads: [{ faces: [], force: [1, 0, 0] }] }, /loaded face is not on this part/);
-  refuse({ loads: [{ faces: [1], force: [0, 0, 0] }] }, /force that is not zero/);
+  refuse({ loads: [{ faces: [1], force: [0, 0, 0] }] }, /force or a moment that is not zero/);
   refuse({ loads: [{ faces: [0], force: [0, 0, -10] }] }, /only on nodes that are fixed/);
   refuse({ material: { ...benchmarkMaterial, young: NaN } }, /Young's modulus/);
   refuse({ material: { ...benchmarkMaterial, poisson: 0.49 } }, /Rubber-like/);

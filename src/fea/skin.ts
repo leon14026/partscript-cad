@@ -32,6 +32,17 @@ export function movementAt(grid: Grid, level: Level, cellOf: Int32Array, u: Floa
   return cell;
 }
 
+/** The most any point of the surface moves, mm. The corners of the bricks round a curve lie outside the part, and in a twist they move more than it does. */
+export function largestMovement(surface: Surface, grid: Grid, level: Level, cellOf: Int32Array, u: Float64Array) {
+  const move = new Float64Array(3);
+  let most = 0;
+  for (const { corners } of surfacePieces(surface, () => true, grid)) for (const [x, y, z] of corners) {
+    movementAt(grid, level, cellOf, u, x, y, z, move);
+    most = Math.max(most, Math.hypot(move[0], move[1], move[2]));
+  }
+  return most;
+}
+
 /** Cut the surface into pieces small enough to show how it bends: a flat side of a box is only two triangles. */
 export function movedSkin(surface: Surface, grid: Grid, level: Level, cellOf: Int32Array, u: Float64Array, stresses: Float64Array): Skin {
   const bounds = surfaceBounds(surface);
