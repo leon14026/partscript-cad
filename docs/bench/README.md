@@ -31,6 +31,19 @@ E = F × L³ / (48 × I × movement) = 9.81 × 180³ / (48 × 853.3 × 0.698) = 
 
 This is the stiffness of a solid beam that would bend as much. A printed beam with infill has less than its plastic has. `test/bench.test.ts` has the same sum with rounded readings.
 
+## Twisting the same beam
+
+Do this after the bending test. It gives the stiffness in a twist, which the page now guesses (`docs/PLAN.md`, F77).
+
+1. Print two `arm.scad` and two `wedge.scad`, as they load, without supports. Colour the round marks black.
+2. Slide both arms onto the beam with the marks facing the free end. Set one level with that end and leave 120 mm between the arms. Push a wedge in above the beam in each, from the side with the marks, until nothing wobbles.
+3. Lay 40 mm of the other end near a corner of a table and clamp it with a scrap of wood in between. Measure the gap between the arms.
+4. Put a phone on a stand about 50 cm in front, as high as the beam and pointing along it. All four marks must be in sight. Do not move it any more, and use the timer.
+5. Weigh the cord and bag. Hang the bag from the notch at one end of the front arm, 100 mm from the middle, with a cushion under it.
+6. Take a photo with the bag empty, with 500 g, with 1 kg, with 500 g and empty again. Wait 30 seconds each time. Do not go above 1 kg.
+
+The twist is the angle of the line through the front marks less that of the line through the back marks, and what counts is how it changes from the first photo. For example, 500 g more is a moment of 0.5 × 9.81 × 0.1 = 0.49 N·m. The beam also sags, which moves the front arm but does not tilt it.
+
 ## Looking for the first damage
 
 This is for later (`docs/PLAN.md`, Phase 21), and only with a fresh beam that is not needed for stiffness any more. Wear eye protection, keep the cushion under the weight, and agree on the largest weight before you start. Stop there even when nothing has happened.
