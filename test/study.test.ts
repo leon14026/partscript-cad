@@ -231,3 +231,12 @@ test('the scale, the enlargement and the arrow', () => {
   assert.deepEqual(forceLines(top, [0, 0, -7], 4).slice(0, 6), [5, 5, 14, 5, 5, 10]);
   assert.deepEqual(forceLines(top, [0, 0, 7], 4).slice(0, 6), [5, 5, 10, 5, 5, 14]);
 });
+
+test('limits and the goal of a comparison are kept, do not touch an answer, and bad ones fall back', () => {
+  const study: Study = { ...newStudy(), limits: { pull: 30, press: null, open: 12, slide: null }, goal: { most: 0.5, within: 0.2 } };
+  assert.deepEqual(readStudy(JSON.parse(JSON.stringify(study))), study);
+  assert.equal(studyKey(study), studyKey(newStudy()));
+  const bad = readStudy({ ...study, limits: { pull: -3, open: 'strong' }, goal: { most: 0, within: 4 } })!;
+  assert.equal(bad.limits, undefined);
+  assert.deepEqual(bad.goal, { most: 1, within: 0.3 });
+});

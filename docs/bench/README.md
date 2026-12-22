@@ -29,3 +29,14 @@ A beam of 20 × 8 mm has I = 20 × 8³ / 12 = 853.3 mm⁴. If 1000 g more moves 
 E = F × L³ / (48 × I × movement) = 9.81 × 180³ / (48 × 853.3 × 0.698) = 2001 MPa.
 
 This is the stiffness of a solid beam that would bend as much. A printed beam with infill has less than its plastic has. `test/bench.test.ts` has the same sum with rounded readings.
+
+## Looking for the first damage
+
+This is for later (`docs/PLAN.md`, Phase 21), and only with a fresh beam that is not needed for stiffness any more. Wear eye protection, keep the cushion under the weight, and agree on the largest weight before you start. Stop there even when nothing has happened.
+
+1. Read the unloaded beam five times, lifting the hanger off and on between readings. The largest difference is `repeat_mm`.
+2. Film the side of the beam. Hang a weight for 30 seconds, look for layers that open, take it off, wait 30 seconds, and read again.
+3. Go on with a heavier weight. Stop at the first thing you see, or when the unloaded reading has moved by more than three times `repeat_mm`.
+4. Fill in `damage-log.csv`, one line a weight. When nothing happened, say so: that is a result too.
+
+`damageInterval` in `src/fea/bench.ts` gives the two forces that the first damage lies between. For example, a beam that was fine at 1500 g and stayed out of place after 2000 g started somewhere between 14.7 and 19.6 N. This is a number for that beam and not a strength of the plastic.

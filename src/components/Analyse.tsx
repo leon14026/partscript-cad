@@ -3,10 +3,14 @@ import { Play, Square, Weight, X } from 'lucide-react';
 import type { ModelPreview, PartSurface, Vec3 } from '../engine/protocol.ts';
 import { CadError } from '../engine/protocol.ts';
 import { FeaClient } from '../fea/client.ts';
+import type { Limits } from '../fea/damage.ts';
 import { autoMagnify, fixtureLines, forceLines, movedPositions, probeSkin, ramp, skinColors, studyColors, type SkinHit } from '../fea/plot.ts';
 import { checkStudy, facing, layOnBed, newPrint, newStudy, partProblem, studyJob, studyKey, studyProblem, suggestedCell, toggleFace, type FaceRef, type Hold, type Study } from '../fea/study.ts';
 import type { FeaProgress, StudyResult } from '../fea/types.ts';
 import type { Hit } from '../picking.ts';
+import { candidates, type Outcome } from '../fea/compare.ts';
+import { Compare, type Tried } from './Compare.tsx';
+import { Damage } from './Damage.tsx';
 import { NumberField, text } from './fields.tsx';
 import { usePrint } from './PrintSetup.tsx';
 import type { StudyView } from './viewer.ts';
@@ -57,6 +61,10 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
   const [probe, setProbe] = useState<SkinHit | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [compared, setCompared] = useState<{ key: string; cell: number; tried: Tried[] } | null>(null);
+  /** Answers of earlier comparisons, by everything they depend on. */
+  const solvedBefore = useRef(new Map<string, Outcome>());
+  const stopped = useRef(false);
 
   // The faces are looked up again in every build. The saved study is not changed by that, so undoing an edit brings a lost face back.
   const checked = useMemo(() => (model ? checkStudy(saved ?? empty, model) : undefined), [model, saved]);
@@ -95,6 +103,41 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
       setPlotOn(true);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'The analysis failed.');
+    } finally {
+      setStatus(null);
+    }
+  }
+
+  /** One solve at a time. The study itself is not touched, so stopping half way leaves it as it was. */
+  async function compare() {
+    if (part < 0 || cell === null || status !== null || !study.print) return;
+    const started = key, list = candidates(study.print), tried: Tried[] = [];
+    stopped.current = false;
+    setError(null);
+    setStatus('Reading the part…');
+    try {
+      const surface = await onSurface(part);
+      for (const [i, { name, print, excluded }] of list.entries()) {
+        if (stopped.current || live.current.key !== started) break;
+        const other = { ...study, print }, id = `${studyKey(other)} ${cell}`;
+        let outcome = solvedBefore.current.get(id), reason = excluded;
+        if (!outcome && !excluded) {
+          const say = (words: string) => setStatus(`${i + 1} of ${list.length}, ${name}. ${words}`);
+          say('Starting…');
+          try {
+            const result = await client.solve({ ...studyJob(other, surface, cell), skin: false }, (progress) => say(statusText(progress)));
+            outcome = { movement: result.maxDisplacement, grams: result.massGrams, overAir: result.overAir ?? 0 };
+            solvedBefore.current.set(id, outcome);
+          } catch (problem) {
+            if (stopped.current || live.current.key !== started) break;
+            reason = problem instanceof Error ? problem.message : 'The analysis failed.';
+          }
+        }
+        tried.push({ name, print, outcome, reason });
+        setCompared({ key: started, cell, tried: [...tried] });
+      }
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'The comparison failed.');
     } finally {
       setStatus(null);
     }
@@ -225,11 +268,16 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
           <option value="printed">as printed</option>
         </select></label>
         {status !== null
-          ? <button type="button" className="analyse-solve" onClick={() => client.cancel()}><Square size={12}/> Cancel analysis</button>
+          ? <button type="button" className="analyse-solve" onClick={() => {
+            stopped.current = true;
+            client.cancel();
+          }}><Square size={12}/> Cancel analysis</button>
           : <button type="button" className="analyse-solve" disabled={!!todo || part < 0 || stale} onClick={() => void solve()}><Play size={12}/> Solve</button>}
         <p className="measure-hint" role="status">{status ?? (stale ? 'The code changed. Run it, then solve.' : todo ?? '')}</p>
         {error && <p className="measure-error" role="alert">{error}</p>}
-        {shown && skin && <Results answer={shown} previous={previous?.key === key ? previous : null} study={study} plotOn={plotOn} onPlot={setPlotOn} auto={auto} magnify={magnify} onMagnify={setMagnify} probe={probe} top={results}/>}
+        {printing && <Compare tried={compared?.key === key && compared.cell === cell ? compared.tried : undefined} goal={study.goal} disabled={!!todo || part < 0 || stale || status !== null}
+          onGoal={(goal) => change({ goal })} onRun={() => void compare()} onUse={(print) => change({ print })}/>}
+        {shown && skin && <Results answer={shown} previous={previous?.key === key ? previous : null} study={study} plotOn={plotOn} onPlot={setPlotOn} auto={auto} magnify={magnify} onMagnify={setMagnify} probe={probe} top={results} onLimits={(limits) => change({ limits })}/>}
       </>}
     </section>
   ) : null;
@@ -248,9 +296,10 @@ interface ResultsProps {
   onMagnify(value: number | null): void;
   probe: SkinHit | null;
   top: RefObject<HTMLDivElement | null>;
+  onLimits(limits: Limits): void;
 }
 
-function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, auto, magnify, onMagnify, probe, top }: ResultsProps) {
+function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, auto, magnify, onMagnify, probe, top, onLimits }: ResultsProps) {
   const most = result.maxDisplacement;
   const change = previous && 100 * (most / previous.result.maxDisplacement - 1);
   // In a short window the results start below the edge of the card.
@@ -292,6 +341,7 @@ function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, au
       </table>
       <p className="measure-hint">Converged in {result.iterations} steps, and the forces balance within {(100 * result.forceImbalance).toPrecision(1)}%. {result.activeCells.toLocaleString('en-US')} bricks of {text(cell)} mm, {(result.milliseconds.total / 1000).toFixed(1)} s. The part weighs {text(result.massGrams)} g.</p>
       {study.print?.solve && <p className="measure-note">Taken as printed, with stiffness numbers that are not measured. Compare designs with it.</p>}
+      {result.stress && <Damage stress={result.stress} previous={previous?.result.stress} limits={study.limits} force={length(result.applied)} onLimits={onLimits}/>}
       {previous && <p className="measure-hint">With {text(previous.cell)} mm bricks it was {text(previous.result.maxDisplacement)} mm, {Math.abs(change!) < 0.05 ? 'the same' : `so this is ${text(Number(Math.abs(change!).toFixed(1)))}% ${change! > 0 ? 'more' : 'less'}`}.</p>}
       {result.thinShare > 0.02 && <p className="measure-note">{Math.round(100 * result.thinShare)}% of the part has fewer than five bricks through its thickness. Thin walls then look stiffer than they are. Use a smaller brick size.</p>}
       {slack && <p className="measure-note">A fixed face is not in line with the bricks, so what is held lies up to {text(result.supportGap)} mm away from it. Smaller bricks bring it closer.</p>}

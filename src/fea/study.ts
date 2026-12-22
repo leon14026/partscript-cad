@@ -1,5 +1,7 @@
 import type { ModelPreview, PartMesh, Vec3 } from '../engine/protocol.ts';
 import { eigen } from './boundary.ts';
+import { newGoal, type Goal } from './compare.ts';
+import { modes, noLimits, type Limits } from './damage.ts';
 import { enderV3KE, layFlat, type PrintProfile } from './layers.ts';
 import { leastCore } from './mix.ts';
 import type { Axes, Material, StudyJob, Support, Surface } from './types.ts';
@@ -41,6 +43,10 @@ export interface Study {
   cell: number | null;
   /** How the part is printed. Absent until it is changed. */
   print?: PrintSetup;
+  /** What the plastic takes, MPa, where the person knows it. Only read after a solve, so it is not part of `studyKey`, and neither is `goal`. */
+  limits?: Limits;
+  /** What to compare print settings by. */
+  goal?: Goal;
 }
 
 export interface PrintSetup {
@@ -115,13 +121,26 @@ function readFace(value: unknown): FaceRef | undefined {
   return { index: value.index as number, normal, centre, area: value.area, ...((value.shape === 'round' || value.shape === 'curved') && { shape: value.shape }) };
 }
 
+function readLimits(value: unknown): Limits | undefined {
+  if (!isRecord(value)) return undefined;
+  const limits = noLimits();
+  for (const mode of modes) limits[mode] = finite(value[mode], 0, 0) || null;
+  return modes.some((mode) => limits[mode]) ? limits : undefined;
+}
+
+function readGoal(value: unknown): Goal | undefined {
+  if (!isRecord(value)) return undefined;
+  const fallback = newGoal();
+  return { most: finite(value.most, fallback.most, 1e-6), within: finite(value.within, fallback.within, 0, 0.99) };
+}
+
 /** A study from a saved project or a draft. A face that is not shaped like one is left out, and a bad number falls back to its default. */
 export function readStudy(value: unknown): Study | undefined {
   // A later version may mean something else by the same names, so it is left alone rather than guessed at.
   if (!isRecord(value) || value.version !== 1 || (value.frame !== undefined && value.frame !== 'part')) return undefined;
   const fallback = newStudy();
   const material = isRecord(value.material) ? value.material : {};
-  const print = readPrint(value.print);
+  const print = readPrint(value.print), limits = readLimits(value.limits), goal = readGoal(value.goal);
   const list = (items: unknown) => (Array.isArray(items) ? items.slice(0, 50) : []);
   return {
     version: 1,
@@ -141,6 +160,8 @@ export function readStudy(value: unknown): Study | undefined {
     },
     cell: typeof value.cell === 'number' && value.cell > 0 && Number.isFinite(value.cell) ? value.cell : null,
     ...(print && { print }),
+    ...(limits && { limits }),
+    ...(goal && { goal }),
   };
 }
 

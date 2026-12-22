@@ -299,6 +299,12 @@ h1, h2, p { margin: 0; }
 .analyse-more .analyse-number input { width: 92px; }
 .analyse-more .analyse-number i { width: 38px; }
 .analyse-as { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; font-family: inherit; }
+.analyse-damage { padding-top: 7px; border-top: 1px solid #33434f; }
+.analyse-compare th i { display: block; color: #9fb0bd; font-style: normal; font-size: 10.5px; white-space: normal; }
+.analyse-compare th b { display: inline-grid; place-items: center; min-width: 15px; height: 15px; margin-right: 5px; border-radius: 3px; background: #dbe7f0; color: #17222e; font-size: 10px; }
+.analyse-compare td { vertical-align: top; }
+.analyse-compare td button { height: 22px; padding: 0 7px; border: 1px solid #3c4e5f; border-radius: 4px; background: transparent; color: #dce3ea; font: 590 11px var(--sans); }
+.analyse-compare td button:hover { background: #2a3a48; }
 .analyse-print .analyse-pick { margin-top: 6px; }
 .analyse-layers { margin-top: 9px; font-family: var(--mono); }
 .analyse-layers label i { float: right; color: #9fb0bd; font-style: normal; }

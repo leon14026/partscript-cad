@@ -654,7 +654,7 @@ allow_overlap(): give two part names in quotes, for example allow_overlap("shaft
 
 Press **Analyse** in the preview toolbar to see how far one part bends under a force. You say which faces are held and which are pushed, and the page works out the movement of the whole part and draws it.
 
-**It treats the part as solid plastic, the same in every direction,** unless you choose **as printed** (below). A print with infill moves more than a solid part. It gives no stress and does not say whether the part breaks. Compare designs with it, and test a part that matters.
+**It treats the part as solid plastic, the same in every direction,** unless you choose **as printed** (below). A print with infill moves more than a solid part. It does not say whether the part breaks. Compare designs with it, and test a part that matters.
 
 1. **Pick the fixed faces.** Click a face of the part, flat or round, such as the wall of a screw hole. It turns green. Click it again to take it out.
 2. **Pick the loaded faces.** Press **Loaded faces** and click where the force acts. An arrow shows its direction.
@@ -696,6 +696,21 @@ The panel gives the plastic in grams, from the density under **Material and bric
 
 - All the plastic has one stiffness. That layers part more easily than lines is not in it, so a part that is pulled across its layers looks too stiff.
 - It takes longer than a solid part of the same brick size, so the page starts with fewer bricks.
+
+**Stress in the plastic.** Under the numbers of a part solved as printed. It is a first version, and **it cannot say that a part is safe.** It gives the stress in the walls and solid layers in four ways: **pull along layers**, **pressure**, **pull between layers** and **slide between layers**. Prints usually part between the layers first, so compare those two when you choose which side goes on the bed.
+
+- Each number is a stress that at least 8 mm³ of the plastic reaches, about a cube of 2 mm. In a sharp corner the very highest stress only grows as the bricks get smaller, and means nothing.
+- **Limits** are empty, because none is measured. Give one that was measured on your filament and printer, and the card says at which total force the stress would reach it: a stress of 26 MPa at 100 N reaches 40 MPa at about 150 N. Something else may give way before that.
+- It does not check the infill, thin walls that buckle, or walls that come off the infill.
+- Solve again with another brick size. The card says whether the stresses stayed the same.
+
+**Compare print settings.** Open it when the part is taken **as printed**. Give the most the part may move, and press **Compare**. The page solves the part as it is, then with one more wall, one more solid layer above and below, 10% more infill, and printed on its other sides. The force stays the same.
+
+- The lightest that **meets it** is number 1. Prints within 1% of the same weight share a number.
+- **Numbers may be off by** starts at 30%, because no stiffness is measured yet. A print that is within the limit only if the numbers are right says **cannot tell**.
+- **Use** takes the settings of a line. **Cancel analysis** stops, and your study stays as it was.
+- It weighs no supports. It says how much is printed over air, which needs them.
+- Moving little does not mean that a part is strong.
 
 **After an edit.** The study is saved with the project. When you run changed code, the page looks for the same faces again by their place, direction and area. A face that changed, such as one with a wider hole through it, is dropped and the card says so. Results of the old shape are not shown.
 

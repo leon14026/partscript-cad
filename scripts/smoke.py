@@ -1324,6 +1324,39 @@ with sync_playwright() as p:
         if not 0.14 < float(moved) < 0.165:
             problems.append(f'{name}: the printed bar should lengthen by about 0.15 mm, the card says {moved}')
         tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}printed.png")
+        # Its stress (Phase 21): 100 N on those 33.1 mm² is 3.0 MPa between the layers. With a limit of 30 that is reached at about 1000 N, and it is never called safe.
+        card.locator('.analyse-damage summary').click()
+        damage = card.locator('.analyse-damage')
+        row = damage.locator('tbody tr', has_text='Pull between layers').locator('td')
+        if not 2.9 < float(row.nth(0).inner_text()) < 4 or row.nth(1).inner_text() != 'unknown':
+            problems.append(f'{name}: the stress between the layers should be about 3 MPa with no limit: {damage.inner_text()!r}')
+        damage.get_by_label('Limit, pull between layers').fill('30')
+        if not 750 < float(row.nth(1).inner_text().split()[0]) < 1040 or 'cannot say that the part is safe' not in damage.inner_text():
+            problems.append(f'{name}: a limit of 30 MPa should give about 1000 N: {damage.inner_text()!r}')
+        tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}damage.png")
+        # Other print settings side by side (Phase 22), and taking one of them.
+        compare = card.locator('.analyse-compare')
+        compare.locator('summary').click()
+        compare.get_by_label('May move at most').fill('0.2')
+        compare.get_by_role('button', name='Compare', exact=True).click()
+        tab.wait_for_function("document.querySelectorAll('.analyse-compare tbody tr').length === 6 && !/Cancel analysis/.test(document.querySelector('.analyse-card').textContent)", timeout=180000)
+        table = compare.locator('table').inner_text()
+        if table.count('meets it') + table.count('cannot tell') + table.count('moves too far') != 6 or not re.search(r'1\s*Infill 25%[^Z]*2\s*One more wall', table):
+            problems.append(f'{name}: six prints should be compared: {table!r}')
+        tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}compare.png")
+        compare.get_by_role('button', name='Use One more wall').click()
+        if '3 walls' not in card.locator('.analyse-print summary').inner_text() or card.locator('.analyse-results').count():
+            problems.append(f'{name}: Use should take the extra wall and drop the old answer')
+        # Stopping half way leaves the study as it was.
+        card.locator('summary', has_text='Material').click()
+        card.get_by_label('Brick size').fill('0.7')
+        compare.get_by_role('button', name='Compare', exact=True).click()
+        card.get_by_role('button', name='Cancel analysis').click()
+        card.get_by_role('button', name='Solve', exact=True).wait_for(timeout=30000)
+        if '3 walls' not in card.locator('.analyse-print summary').inner_text() or card.locator('.analyse-face').count() != faces or compare.locator('tbody tr').count() == 6:
+            problems.append(f'{name}: a comparison that is stopped should leave the study alone')
+        card.get_by_label('Brick size').fill('')
+        card.locator('summary', has_text='Material').click()
         card.get_by_label('Take the part as').select_option('solid')
         # A build during a solve: the late answer is not shown, and the faces that changed are named.
         card.locator('summary', has_text='Material').click()

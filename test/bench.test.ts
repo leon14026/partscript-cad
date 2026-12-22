@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CadError } from '../src/engine/protocol.ts';
-import { bendingStiffness, type BendTest } from '../src/fea/bench.ts';
+import { bendingStiffness, damageInterval, type BendTest } from '../src/fea/bench.ts';
 
 const near = (value: number, expected: number, part: number) => assert.ok(Math.abs(value - expected) <= part * expected, `${value}, expected ${expected}`);
 const weights = [0, 500, 1000, 1500, 2000, 1500, 1000, 500, 0];
@@ -30,4 +30,20 @@ test('a test that cannot tell is refused', () => {
   refuse({ steps: beam(2000).steps.slice(0, 3) }, /four different weights/);
   refuse({ steps: beam(2000).steps.map(({ grams, reading }) => ({ grams, reading: -reading })) }, /sign/);
   refuse({ span: 0 }, /above zero/);
+});
+
+test('the first damage lies between the last load that left nothing and the first that did', () => {
+  const steps = [500, 1000, 1500, 2000].map((grams) => ({ grams, unloaded: 3.01, seen: '' }));
+  const test = (change: (typeof steps)[number][]) => damageInterval({ first: 3, repeat: 0.02, steps: change });
+  // Nothing seen up to 2 kg = 19.62 N, and no more is said than that.
+  assert.deepEqual([test(steps).affected, test(steps).sign], [null, null]);
+  near(test(steps).intact, 19.62, 1e-9);
+  // 0.09 mm out of place is more than three times 0.02.
+  const set = test([...steps.slice(0, 3), { grams: 2000, unloaded: 3.09, seen: '' }]);
+  near(set.intact, 14.715, 1e-9);
+  near(set.affected!, 19.62, 1e-9);
+  assert.match(set.sign!, /0\.09 mm/);
+  assert.deepEqual(test([{ grams: 500, unloaded: 3, seen: 'layers opened' }]), { intact: 0, affected: 4.905, sign: 'layers opened' });
+  assert.throws(() => test([steps[1], steps[0]]), (error: CadError) => /heavier/.test(error.message));
+  assert.throws(() => damageInterval({ first: 3, repeat: 0, steps }), (error: CadError) => /how far those readings differ/.test(error.message));
 });

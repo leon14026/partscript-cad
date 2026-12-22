@@ -1463,7 +1463,7 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 
 **Acceptance**
 
-- [ ] Compare box, thin rib, through-hole and stepped roof layers against slicer previews. Fractions sum to one inside the part. Solid thin sections have zero sparse core. Rotating the build changes the layers while the force stays fixed. *(21 December 2026: tested, and the volumes of each region agree with the slicer. The pictures of single layers are not compared yet.)*
+- [x] Compare box, thin rib, through-hole and stepped roof layers against slicer previews. Fractions sum to one inside the part. Solid thin sections have zero sparse core. Rotating the build changes the layers while the force stays fixed. *(21 December 2026: tested, and the volumes of each region agree with the slicer. 22 December: single layers compared too, F72.)*
 - [ ] Compare predicted material volume with sliced extrusion excluding supports and purge, then weigh prints when available. Proposed mass error target is 5%. Record deviations and reject unsupported cases. *(21 December 2026: within 5% of PrusaSlicer, F64. 22 December: 1.0% from the owner's OrcaSlicer, F67. No print is weighed yet.)*
 
 ### What is built so far
@@ -1493,6 +1493,8 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 - **F65. The owner prints on a Creality Ender-3 V3 KE** with the standard 0.4 mm nozzle, in PLA, Elegoo Rapid PETG and Creality CR-PETG. The starting profile is OrcaSlicer's own "0.20mm Standard" for this printer: 0.42 mm outer lines, 0.45 mm others, 2 walls, 4 and 4 solid layers, 15% cross hatch, cores under 10 mm² filled. PrusaSlicer 2.7.2 has no cross hatch, so that pattern was not checked there.
 - **F66. One mixture for a whole brick is not good enough.** An 8 mm beam with 0.8 mm skins and a core a twentieth as stiff, in 2 mm bricks, loses 22% of its bending stiffness, because the skin is smeared over the brick. With a mixture for each of the eight integration points (`eighths`) it is within 3% with 1 mm bricks wherever the grid falls, and with 2 mm bricks 1.3% low when the grid starts at the face and up to 8.4% low when it does not. This is a sum by hand over the section, not a solve.
 - **F67. The owner's OrcaSlicer 2.5.0 gives 13.53 g, and Print and layers gives 13.67 g, 1.0% more** (22 December 2026). The part is a 60 × 40 × 20 mm step with a 12 mm hole, with the "0.20mm Standard" profile and generic PLA for this printer, 4 and 4 solid layers and no minimum thickness. PrusaSlicer 2.7.2 with gyroid gives 13.81 g at 1.24 g/cm³.
+
+- **F72. Every layer against PrusaSlicer 2.7.2** (22 December 2026). Its lines were painted on the raster of `sliceLayers` for eight parts: a box, ribs of 2 and 3 mm, a plate with a hole lying and standing, a step upright and on its side, and a slope. Ender-3 V3 KE numbers, gyroid. Plastic or infill agrees on 96.5% (3 mm rib) to 99.9% (2 mm rib) of the area, and on 98.4% or more in the others. PrusaSlicer fills the middle of a thin rib with a wider wall where we say solid layer, which is the same plastic. It lets a solid patch over a hole run a few mm further, to anchor its lines. The largest difference in one layer, about 10%, is the first solid layer over infill, whose lines have small gaps.
 
 ## Phase 20. Calibrate stiffness with a bench fixture (started 22 December 2026)
 
@@ -1526,7 +1528,7 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 - [ ] A synthetic load series recovers a known stiffness and rejects insufficient resolution. Publish a blank bench log and one reproducible worked calculation. Preserve the owner's private files outside git. *(22 December 2026: tested in `test/bench.test.ts`, and the log and the calculation are in `docs/bench/`. Published when this branch is.)*
 - [ ] Freeze the fit before checking an unseen geometry and print batch. Report individual errors, median absolute percentage error and worst underprediction of deflection. Aim for ≤15% median error as a research target. Limit comparisons to supported conditions. If the target is missed, keep the model experimental and document where it fails.
 
-## Phase 21. Estimate the onset of damage (proposed)
+## Phase 21. Estimate the onset of damage (frame built 22 December 2026, nothing measured)
 
 **First decide what can be observed.** For fresh specimens in a guarded, load-limited fixture, agree a detectable event before testing. Examples are a visible layer opening on video or an irreversible stiffness change above measured repeatability after unloading. Record each separately. Bracket the event between the last intact and first affected load steps. If the load limit comes first, report only that no event was observed up to that load. Hidden core damage can occur earlier. Do not require destructive testing or infer a breaking load from a stiffness run.
 
@@ -1537,10 +1539,20 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 
 **Acceptance**
 
-- [ ] Test tension/compression sign changes, a 90° build rotation, pure shear, proportional scaling, missing limits and mesh-sensitive hotspots. A missing strength never produces a green pass.
+- [x] Test tension/compression sign changes, a 90° build rotation, pure shear, proportional scaling, missing limits and mesh-sensitive hotspots. A missing strength never produces a green pass. *(22 December 2026: `test/damage.test.ts`.)*
 - [ ] The owner can reproduce an event record or an explicit “no event observed” result with the bench setup. Optional future laboratory tensile, shear and compression tests can unlock additional modes after independent validation.
 
-## Phase 22. Compare print settings and extend coverage (proposed)
+### What is built so far (22 December 2026)
+
+The owner asked for the frame first, to improve later.
+
+- **`src/fea/damage.ts`** (pure): the stress at every integration point that holds wall or skin, turned to the layers and split in four: the strongest pull in the layer, the strongest pressure, the pull between layers and the slide between layers. Points of infill only are left out. Each number is the stress that at least 8 mm³ of plastic reaches, so a sharp corner does not grow without end. `checkDamage` sets them against limits the person gives and answers `over` or `unknown`, never safe. `stressChange` compares two brick sizes.
+- **Stress in the plastic** in the Analyse panel (`src/components/Damage.tsx`), only for a part taken as printed. Limits are saved in the study and start empty.
+- **`damageInterval`** in `src/fea/bench.ts` and `docs/bench/damage-log.csv`: the two loads that the first damage lies between.
+- **F73. A beam of solid walls against beam theory.** 100 × 10 × 10 mm, 10 N at the end: 6 MPa at the most on one line, and 5.66 MPa reached by 8 mm³ of it. The solver is within 4% with 1 mm bricks.
+- **To improve:** the directions of the lines (pull along and across a line are one number now, the strongest in the layer), buckling, the infill itself, walls coming off it, a picture of the stress on the part, and limits from tests.
+
+## Phase 22. Compare print settings and extend coverage (started 22 December 2026)
 
 **User path.** Fix a load and a maximum displacement, for example 100 N and 1 mm. Compare the current part with one extra wall, a different infill and a rotated build. Show mass, displacement, uncertainty, evidence coverage and reason for exclusions side by side.
 
@@ -1550,8 +1562,14 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 
 **Acceptance**
 
-- [ ] Hand-check a small enumeration with one tie, one infeasible case, one unknown and one failed solve. No qualifying candidate is a valid outcome. Verify that rotation preserves the service load and that cancellation leaves the original study intact.
+- [x] Hand-check a small enumeration with one tie, one infeasible case, one unknown and one failed solve. No qualifying candidate is a valid outcome. Verify that rotation preserves the service load and that cancellation leaves the original study intact. *(22 December 2026: `test/compare.test.ts`, and the smoke test stops one half way.)*
 - [ ] The owner can explain why a configuration ranked first and see which predictions lack physical evidence. No result implies that a displacement limit guarantees strength.
+
+### What is built so far (22 December 2026)
+
+- **`src/fea/compare.ts`** (pure): the print as it is and one change at a time (a wall, a solid layer above and below, 10 points of infill, the other sides on the bed), and the ranking. A print meets the limit only when it does with the whole uncertainty added, and 1% of weight is a tie. The uncertainty starts at 30%, a guess from the 2,000 to 3,500 MPa that PLA is sold with, and the person can change it.
+- **Compare print settings** in the Analyse panel (`src/components/Compare.tsx`): one solve at a time with one brick size, answers kept for the next comparison, a failed one gets its reason and the others go on.
+- **Left:** the uncertainty of each profile from the Phase 20 tests, choosing the settings to try, PETG and temperatures, and reading G-code.
 
 ---
 

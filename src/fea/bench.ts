@@ -48,3 +48,38 @@ export function bendingStiffness({ span, width, height, steps, resolution }: Ben
     worst: Math.max(...off.map(Math.abs)),
   };
 }
+
+/** One step of a test that looks for the first damage (Phase 21): load the beam, look, take the load off again, and read. */
+export interface DamageStep {
+  /** Everything that hung on the beam, g. */
+  grams: number;
+  /** The reading after this load was taken off again, mm. */
+  unloaded: number;
+  /** What was seen while it hung, such as "layers opened at the bottom". Empty when nothing was. */
+  seen: string;
+}
+
+export interface DamageInterval {
+  /** The largest force that left nothing behind, N. */
+  intact: number;
+  /** The first force that did, N, or null when no step did. Damage starts somewhere between the two, and what is inside the beam may start earlier. */
+  affected: number | null;
+  /** What showed it. */
+  sign: string | null;
+}
+
+/** `first` is the reading before any load, and `repeat` how far readings of an untouched beam differ from each other, mm. */
+export function damageInterval({ first, repeat, steps }: { first: number; repeat: number; steps: DamageStep[] }): DamageInterval {
+  if (!(repeat > 0) || !Number.isFinite(repeat) || !Number.isFinite(first)) throw new CadError('Read the beam a few times before loading it, and give how far those readings differ, in mm.');
+  if (!steps.length || steps.some(({ grams, unloaded }) => !(grams > 0) || !Number.isFinite(grams) || !Number.isFinite(unloaded))) throw new CadError('Every step needs a weight in grams, and the reading in mm after it was taken off.');
+  if (steps.some(({ grams }, i) => i > 0 && grams <= steps[i - 1].grams)) throw new CadError('Every step has to be heavier than the one before. A beam that has been damaged is not loaded again.');
+  let intact = 0;
+  for (const { grams, unloaded, seen } of steps) {
+    const force = (grams / 1000) * gravity;
+    if (seen.trim()) return { intact, affected: force, sign: seen.trim() };
+    // Three times what readings differ by anyway is a change of the beam.
+    if (Math.abs(unloaded - first) > 3 * repeat) return { intact, affected: force, sign: `it stayed ${Math.abs(unloaded - first).toFixed(2)} mm out of place` };
+    intact = force;
+  }
+  return { intact, affected: null, sign: null };
+}

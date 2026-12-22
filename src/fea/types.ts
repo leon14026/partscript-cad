@@ -1,4 +1,5 @@
 import { CadError, type Vec3 } from '../engine/protocol.ts';
+import type { PlasticStress } from './damage.ts';
 import type { PrintProfile, Rotation } from './layers.ts';
 
 /**
@@ -119,6 +120,9 @@ export interface StudyResult {
   momentImbalance: number;
   probes: Probe[];
   skin?: Skin;
+  /** Only for a part taken as printed: the stress in its walls and solid layers, and the area that is printed over air, mm². */
+  stress?: PlasticStress;
+  overAir?: number;
   /** The share of the volume in walls of fewer than five bricks, 0 to 1. Those come out too stiff in bending. */
   thinShare: number;
   /** How far the layer that is held lies from the fixed face, mm. 0 when the face is square to an axis. */

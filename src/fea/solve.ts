@@ -1,6 +1,7 @@
 import { CadError, type Vec3 } from '../engine/protocol.ts';
 import { checkFaces, checkHeld, faceAverage, isFaceSupport, nodePosition, supportNodes, supportPlanes } from './boundary.ts';
 import { isotropic, strainMatrix } from './brick.ts';
+import { plasticStress } from './damage.ts';
 import { buildLevel, dot, freeTimes, hold, stiffnessTimes, type Level } from './level.ts';
 import { jacobi, multigrid, type Preconditioner } from './multigrid.ts';
 import { leastCore, printedFilling } from './mix.ts';
@@ -247,6 +248,12 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
     return mean;
   });
   const probes = (job.probes ?? []).map((at) => readProbe(at, grid, level, cellOf, material, u));
+  let stress;
+  if (printed) {
+    const fixtures = new Uint8Array(level.nodes);
+    for (let i = 0; i < held.length; i++) if (held[i] || force[i]) fixtures[Math.floor(i / 3)] = 1;
+    stress = plasticStress(level, grid, u, printed.shares, job.print!.rotation, fixtures);
+  }
   const allocatedBytes = levels.reduce((total, l, i) => total + levelBytes(l) + (l.nodes * 24 * (i ? 5 : 3)), 0) + fill.byteLength + filling.partOf.byteLength + cellOf.byteLength + force.byteLength * 6 + internal.byteLength + held.byteLength * 3;
   const done = performance.now();
   return {
@@ -256,6 +263,7 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
     surfaceVolume, cellVolume, massGrams: massOf(printed?.plan.plastic ?? surfaceVolume, job.material),
     loadedFaces, maxDisplacement, strainEnergy: dot(u, internal) / 2,
     applied, reactions, forceImbalance, momentImbalance, probes, thinShare: thinShare(fill, grid.n), supportGap,
+    ...(stress && { stress, overAir: printed!.plan.unsupported }),
     ...(job.skin ? { skin: movedSkin(surface, grid, level, cellOf, u) } : {}),
     iterations, residual, levels: levels.length, estimatedBytes, allocatedBytes,
     milliseconds: { mesh: meshed - began, setup: ready - meshed, solve: solved - ready, total: done - began },

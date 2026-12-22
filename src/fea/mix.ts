@@ -54,9 +54,10 @@ function eachSquare(surface: Surface, rotation: Rotation, profile: PrintProfile,
 /**
  * The bricks of a part with its core made softer: every integration point keeps its material times the average stiffness round it, walls and
  * skins counting whole and the core as `core`. One stiffness for all the plastic, whichever way its lines run, until there are measurements
- * that can tell the directions apart. Also gives what a slicer would make of the part.
+ * that can tell the directions apart. Also gives what a slicer would make of the part, and `shares`: the mm³ of wall and skin at each of the
+ * eight points of every brick that has material.
  */
-export function printedFilling(filling: Filling, surface: Surface, rotation: Rotation, profile: PrintProfile, core: number, grid: Grid, check: Clock): { filling: Filling; plan: LayerPlan } {
+export function printedFilling(filling: Filling, surface: Surface, rotation: Rotation, profile: PrintProfile, core: number, grid: Grid, check: Clock): { filling: Filling; plan: LayerPlan; shares: Float32Array } {
   const { fill, parts, partOf } = filling, [nx, ny] = grid.n;
   const slot = new Int32Array(fill.length).fill(-1);
   let count = 0;
@@ -72,6 +73,7 @@ export function printedFilling(filling: Filling, surface: Surface, rotation: Rot
     if (kind !== region.core) solid[point]++;
   });
   const soft = new Float64Array(count * 8), softOf = new Int32Array(fill.length).fill(-1);
+  const shares = new Float32Array(count * 8), volume = grid.h[0] * grid.h[1] * grid.h[2];
   let kept = 0;
   for (let b = 0; b < fill.length; b++) {
     if (slot[b] < 0) continue;
@@ -83,12 +85,14 @@ export function printedFilling(filling: Filling, surface: Surface, rotation: Rot
       const share = all[point] ? solid[point] / all[point] : 1;
       if (share < 1) whole = false;
       if (share > 0) hollow = false;
-      soft[kept * 8 + g] = (full ? 0.125 : parts[partOf[b] * 8 + g]) * (share + (1 - share) * core);
+      const weight = full ? 0.125 : parts[partOf[b] * 8 + g];
+      soft[kept * 8 + g] = weight * (share + (1 - share) * core);
+      shares[point] = volume * weight * share;
     }
     if (hollow) softOf[b] = coreBrick;
     else if (!whole) softOf[b] = kept++;
   }
-  return { filling: { fill, partOf: softOf, parts: soft.slice(0, kept * 8), core }, plan };
+  return { filling: { fill, partOf: softOf, parts: soft.slice(0, kept * 8), core }, plan, shares };
 }
 
 /** `fill` is the share of each brick inside the part, as `fillGrid` gives it. */
