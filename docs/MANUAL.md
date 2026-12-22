@@ -665,16 +665,24 @@ Press **Analyse** in the preview toolbar to see how far one part bends under a f
 
 **A hole.** A hole whose wall is fixed behaves as if a rigid pin were glued into it. A real screw lets go on one side and presses on the other, so the real part moves more. A force on the wall of a hole is spread over all of it in the same way. Bricks make a round wall into steps: for a hole of 10 mm the movement was within 2% with bricks of 0.7 mm, 6% with 1 mm and 7% with 1.5 mm in a test with a known answer. Take about fourteen bricks across the hole when it matters.
 
-**Material and bricks.** The stiffness, Poisson's ratio and density start at round numbers for solid PLA. They are not measured on your filament. The part is filled with small bricks to do the sums, and **Brick size** sets how small. Left empty, the page picks one. Thin walls need at least five bricks through their thickness, or they look stiffer than they are, and the card says when they have fewer.
+**Material and bricks.** The stiffness, Poisson's ratio and density start at round numbers for solid PLA. They are not measured on your filament. The part is filled with small bricks to do the sums, and **Brick size** sets how small. Left empty, the page picks one from the size of the part and how thick its walls usually are. Thin walls need at least five bricks through their thickness, or they look stiffer than they are, and the card says when they have fewer.
 
 **Reading the answer.**
 
 - The part is drawn bent, with a scale from still (dark) to the largest movement (light). The thin lines show it before it moved. The movement is drawn larger so that you can see it, and **Drawn** says how many times. The numbers are always the real millimetres.
 - The largest movement stays at the top of the panel. Press it to go to the rest of the numbers.
+- **Colours show** switches from the movement to the stress, in nine bands from blue (low) to red (high), in MPa. The dot is where it is highest. Click the part to read any other point.
 - **Loaded** is the average movement of the loaded faces. Click the drawn part to read any other point.
 - **Held** is the force each held face pushes back with. Together they balance the force you gave.
 - Solve again with smaller bricks. The card compares the two answers. When they hardly differ, the bricks are small enough.
 - Untick **Show on the part** to see the part again and to pick other faces.
+
+**Stress on the part.** For a solid part choose between three. **Stress, von Mises** is one number for the size of a stress, whatever its direction. **Strongest pull** and **strongest pressure** show which side is stretched and which is squeezed. For a part taken **as printed** there are also the pull along the layers, the pull between them and the slide between them, all in the walls and solid layers.
+
+- The scale goes up to the highest stress. That is often in a corner or beside a fixed face, and the rest of the part turns blue. Give **Top of the scale** a lower number to see the rest. Everything above it is red.
+- Beside a fixed or loaded face, and in a sharp inside corner, the number depends on the bricks and not only on the part. Smaller bricks give a higher one there, without end.
+- At the edge of a hole of 12 mm the highest stress came out 9% too low with bricks of 1 mm and 20% too low with 2 mm, against another program. On the face of a plain beam it was within 2%.
+- It does not say whether the part breaks.
 
 **Try it.** This bar gets longer by exactly F × L / (E × A), which is 100 × 100 / (2000 × 100) = 0.05 mm:
 

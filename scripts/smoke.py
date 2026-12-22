@@ -1255,6 +1255,13 @@ with sync_playwright() as p:
         if picture() == before:
             problems.append(f'{name}: the plot should change the picture')
         tab.screenshot(path=shots / f"smoke-{'software-' if args.software else ''}analyse.png")
+        # The stress in bands: 100 N on 100 mm² is 1 MPa everywhere.
+        moving = picture()
+        card.get_by_label('Colours show').select_option('equivalent')
+        words = card.locator('.analyse-results').inner_text()
+        if 'Highest 1 MPa' not in words or 'The stress there is 1 MPa' not in words or picture() == moving:
+            problems.append(f'{name}: the stress of the bar should be drawn and read 1 MPa: {words!r}')
+        card.get_by_label('Colours show').select_option('movement')
         # In a short window the numbers are one press away.
         tab.set_viewport_size({'width': 1366, 'height': 560})
         card.evaluate('(card) => card.scrollTo(0, 0)')

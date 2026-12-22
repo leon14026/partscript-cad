@@ -50,6 +50,9 @@ export interface SkinHit {
   /** Where on the part, mm, before it moved. */
   at: Vec3;
   movement: Vec3;
+  /** The first corner of the triangle, and how much each of its three corners counts here. */
+  corner: number;
+  weights: Vec3;
 }
 
 /** The nearest point of the drawn, enlarged surface on a ray, or undefined when the ray misses it. */
@@ -77,7 +80,7 @@ export function probeSkin(skin: Skin, magnify: number, origin: Vec3, dir: Vec3):
   if (!found) return undefined;
   const { t, u, v } = found;
   const blend = (values: Float32Array) => [0, 1, 2].map((k) => (1 - u - v) * values[t + k] + u * values[t + 3 + k] + v * values[t + 6 + k]) as Vec3;
-  return { at: blend(skin.positions), movement: blend(skin.displacement) };
+  return { at: blend(skin.positions), movement: blend(skin.displacement), corner: t / 3, weights: [1 - u - v, u, v] };
 }
 
 /** Two directions square to `n` and to each other. */

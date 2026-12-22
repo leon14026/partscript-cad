@@ -14,7 +14,7 @@ const post = (reply: FeaReply, move: Transferable[] = []) => scope.postMessage(r
 scope.onmessage = ({ data }: MessageEvent<StudyJob>) => {
   try {
     const result = solveStudy(data, (progress) => post({ kind: 'progress', progress }));
-    post({ kind: 'result', result }, [result.displacement.buffer, result.lattice.buffer, ...(result.skin ? [result.skin.positions.buffer, result.skin.displacement.buffer, result.skin.faceOf.buffer] : [])]);
+    post({ kind: 'result', result }, [result.displacement.buffer, result.lattice.buffer, ...(result.skin ? [result.skin.positions.buffer, result.skin.displacement.buffer, result.skin.stress.buffer, result.skin.faceOf.buffer] : [])]);
   } catch (error) {
     const memory = error instanceof RangeError;
     post({ kind: 'error', message: error instanceof CadError ? error.message

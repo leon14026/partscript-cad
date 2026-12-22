@@ -5,6 +5,7 @@ import { plasticStress } from './damage.ts';
 import { buildLevel, dot, freeTimes, hold, stiffnessTimes, type Level } from './level.ts';
 import { jacobi, multigrid, type Preconditioner } from './multigrid.ts';
 import { leastCore, printedFilling } from './mix.ts';
+import { nodeStresses } from './stress.ts';
 import { movedSkin, movementAt } from './skin.ts';
 import { clock, defaultLimits, type Clock, type FeaProgress, type Material, type Probe, type StudyJob, type StudyResult } from './types.ts';
 import { checkSurface, fillGrid, fitGrid, joinedGroups, surfaceBounds, thinShare, type Grid } from './voxel.ts';
@@ -248,6 +249,13 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
     return mean;
   });
   const probes = (job.probes ?? []).map((at) => readProbe(at, grid, level, cellOf, material, u));
+  const plastic = (cell: number) => {
+    let sum = 0;
+    if (printed) for (let q = 0; q < 8; q++) sum += printed.shares[cell * 8 + q];
+    else if (level.partOf[cell] < 0) return 1;
+    else for (let q = 0; q < 8; q++) sum += level.parts[level.partOf[cell] * 8 + q];
+    return sum;
+  };
   let stress;
   if (printed) {
     const fixtures = new Uint8Array(level.nodes);
@@ -264,7 +272,7 @@ export function solveStudy(job: StudyJob, progress: (p: FeaProgress) => void = (
     loadedFaces, maxDisplacement, strainEnergy: dot(u, internal) / 2,
     applied, reactions, forceImbalance, momentImbalance, probes, thinShare: thinShare(fill, grid.n), supportGap,
     ...(stress && { stress, overAir: printed!.plan.unsupported }),
-    ...(job.skin ? { skin: movedSkin(surface, grid, level, cellOf, u) } : {}),
+    ...(job.skin ? { skin: movedSkin(surface, grid, level, cellOf, u, nodeStresses(level, grid, u, plastic)) } : {}),
     iterations, residual, levels: levels.length, estimatedBytes, allocatedBytes,
     milliseconds: { mesh: meshed - began, setup: ready - meshed, solve: solved - ready, total: done - began },
   };

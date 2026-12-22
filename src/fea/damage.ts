@@ -1,7 +1,7 @@
 import type { Vec3 } from '../engine/protocol.ts';
-import { strainMatrix } from './brick.ts';
 import type { Rotation } from './layers.ts';
 import type { Level } from './level.ts';
+import { pointStresses } from './stress.ts';
 import type { Grid } from './voxel.ts';
 
 /**
@@ -54,24 +54,13 @@ const bins = 2000;
  * stress of an infill is not the stress in its lines.
  */
 export function plasticStress(level: Level, grid: Grid, u: Float64Array, shares: Float32Array, rotation: Rotation, fixtures: Uint8Array): PlasticStress {
-  const g = 1 / Math.sqrt(3), d = level.material;
-  const slopes = Array.from({ length: 8 }, (_, q) => strainMatrix(grid.h, q & 1 ? g : -g, q & 2 ? g : -g, q & 4 ? g : -g));
-  const strain = new Float64Array(6), stress = new Float64Array(6);
+  const g = 1 / Math.sqrt(3), stressAt = pointStresses(level, grid, u);
   let total = 0;
   const each = (visit: (values: Record<Mode, number>, volume: number, cell: number, point: number) => void) => {
     for (let cell = 0; cell < level.cellAt.length; cell++) for (let q = 0; q < 8; q++) {
       const volume = shares[cell * 8 + q];
       if (!(volume > 0)) continue;
-      strain.fill(0);
-      for (let n = 0; n < 8; n++) {
-        const node = level.corners[cell * 8 + n] * 3;
-        for (let a = 0; a < 3; a++) for (let i = 0; i < 6; i++) strain[i] += slopes[q][i * 24 + n * 3 + a] * u[node + a];
-      }
-      for (let i = 0; i < 6; i++) {
-        stress[i] = 0;
-        for (let j = 0; j < 6; j++) stress[i] += d[i * 6 + j] * strain[j];
-      }
-      visit(layerStress(stress, rotation), volume, cell, q);
+      visit(layerStress(stressAt(cell, q), rotation), volume, cell, q);
     }
   };
   const top = modes.map(() => ({ value: 0, cell: 0, point: 0 }));

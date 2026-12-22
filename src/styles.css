@@ -322,6 +322,9 @@ h1, h2, p { margin: 0; }
 .analyse-summary span { color: #b6d5f8; font-weight: 400; font-size: 11px; }
 .analyse-toggles { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--sans); }
 .analyse-toggles label { display: flex; align-items: center; gap: 5px; }
+.analyse-results > .analyse-number { margin-top: 5px; font-family: var(--sans); }
+.analyse-results > .analyse-number span { flex: 1; white-space: nowrap; }
+.analyse-results > .analyse-number input { width: 92px; }
 .analyse-scale { margin: 8px 0 0; }
 .analyse-scale figcaption { color: #9fb0bd; font: 11px var(--sans); }
 .analyse-scale div { height: 10px; margin: 4px 0 3px; border-radius: 3px; }

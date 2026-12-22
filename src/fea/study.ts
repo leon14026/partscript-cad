@@ -290,11 +290,22 @@ export function toggleFace(study: Study, model: ModelPreview, part: number, inde
   return role === 'held' ? { ...next, held: [...study.held, { ...face, hold: 'fixed' }] } : { ...next, loaded: [...study.loaded, face] };
 }
 
-/** Bricks for a first look: six through the smallest side of the part, and at most about 250,000 in all. A print takes longer a brick, so half as many. */
-export function suggestedCell(mesh: Pick<PartMesh, 'bounds' | 'volume'>, printed = false) {
+/**
+ * Bricks for a first look: six through the smallest side of the part, four through a usual wall, and at most about 250,000 in all. A print takes
+ * longer a brick, so half as many. A wall is about twice the volume over the area thick: exactly that for a wide plate, half the side for a bar.
+ */
+export function suggestedCell(mesh: Pick<PartMesh, 'bounds' | 'volume' | 'positions' | 'indices'>, printed = false) {
   const { min, max } = mesh.bounds;
   const smallest = Math.min(...max.map((v, k) => v - min[k]));
-  return Number(Math.max(smallest / 6, Math.cbrt(mesh.volume / (printed ? 125_000 : 250_000))).toPrecision(2));
+  const { positions: p, indices } = mesh;
+  let area = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((q) => indices[t + q] * 3);
+    const u = [0, 1, 2].map((k) => p[b + k] - p[a + k]), v = [0, 1, 2].map((k) => p[c + k] - p[a + k]);
+    area += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+  }
+  const wall = (2 * mesh.volume) / area;
+  return Number(Math.max(Math.min(smallest / 6, wall / 4), Math.cbrt(mesh.volume / (printed ? 125_000 : 250_000))).toPrecision(2));
 }
 
 const squareAxis = (normal: Vec3) => normal.findIndex((v) => Math.abs(v) > 1 - 1e-6);

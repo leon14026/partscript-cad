@@ -3,7 +3,9 @@ import { Play, Square, Weight, X } from 'lucide-react';
 import type { ModelPreview, PartSurface, Vec3 } from '../engine/protocol.ts';
 import { CadError } from '../engine/protocol.ts';
 import { FeaClient } from '../fea/client.ts';
-import type { Limits } from '../fea/damage.ts';
+import { bandColors, bandedPlot, besideFace, highest, skinValues, type Quantity } from '../fea/contour.ts';
+import { steadyWithin, type Limits } from '../fea/damage.ts';
+import { layFlat } from '../fea/layers.ts';
 import { autoMagnify, fixtureLines, forceLines, movedPositions, probeSkin, ramp, skinColors, studyColors, type SkinHit } from '../fea/plot.ts';
 import { checkStudy, facing, layOnBed, newPrint, newStudy, partProblem, studyJob, studyKey, studyProblem, suggestedCell, toggleFace, type FaceRef, type Hold, type Study } from '../fea/study.ts';
 import type { FeaProgress, StudyResult } from '../fea/types.ts';
@@ -18,6 +20,14 @@ import type { StudyView } from './viewer.ts';
 /** The Analyse tool (docs/PLAN.md, Phase 18): the faces, the force and the material of a study, and what the solver found. */
 
 const empty = newStudy();
+
+/** What the colours can show. */
+type Shown = 'movement' | Quantity;
+const quantities: Record<'solid' | 'printed', [Quantity, string][]> = {
+  solid: [['equivalent', 'Stress, von Mises'], ['tension', 'Strongest pull'], ['compression', 'Strongest pressure']],
+  printed: [['equivalent', 'Stress, von Mises'], ['pull', 'Pull along layers'], ['press', 'Pressure'], ['open', 'Pull between layers'], ['slide', 'Slide between layers']],
+};
+const bands = bandColors.map((color, i) => `${color} ${(100 * i) / bandColors.length}% ${(100 * (i + 1)) / bandColors.length}%`).join(', ');
 const length = (v: Vec3) => Math.hypot(...v);
 
 export function statusText({ stage, iteration }: FeaProgress) {
@@ -58,6 +68,9 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
   const [plotOn, setPlotOn] = useState(true);
   /** Null enlarges the movement until it shows. */
   const [magnify, setMagnify] = useState<number | null>(null);
+  const [wanted, setWanted] = useState<Shown>('movement');
+  /** The stress at the top of the scale, MPa. Null takes the highest there is. */
+  const [top, setTop] = useState<number | null>(null);
   const [probe, setProbe] = useState<SkinHit | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +174,15 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
     onChange: (next) => onStudy({ ...study, print: next }),
     onSurface,
   });
-  const colors = useMemo(() => (skin && shown ? skinColors(skin, shown.result.maxDisplacement) : undefined), [skin, shown]);
+  const quantity: Shown = quantities[printing ? 'printed' : 'solid'].some(([name]) => name === wanted) ? wanted : 'movement';
+  const rotation = useMemo(() => (study.print ? layFlat(study.print.down, study.print.spin) : undefined), [study.print]);
+  const values = useMemo(() => (skin && quantity !== 'movement' ? skinValues(skin, quantity, rotation) : undefined), [skin, quantity, rotation]);
+  const peak = useMemo(() => (skin && values ? highest(skin, values) : undefined), [skin, values]);
+  const plot = useMemo(() => {
+    if (!skin || !shown) return undefined;
+    const positions = movedPositions(skin, scale);
+    return values ? bandedPlot(positions, values, top ?? peak!.value) : { positions, colors: skinColors(skin, shown.result.maxDisplacement) };
+  }, [skin, shown, scale, values, top, peak]);
 
   const view = useMemo((): StudyView | undefined => {
     if (!open || !model || printed < 0) return undefined;
@@ -174,10 +195,11 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
         { points: Float32Array.from(study.loaded.flatMap((face) => forceLines(face, study.force, diagonal / 6, moved))), color: studyColors.loaded },
         ...print.lines,
       ],
-      plot: plotting ? { positions: movedPositions(skin!, scale), colors: colors! } : print.plot,
-      dot: plotting && probe ? probe.at.map((v, k) => v + scale * probe.movement[k]) as Vec3 : undefined,
+      plot: plotting ? plot : print.plot,
+      // The point that was clicked, or else where the stress is highest.
+      dot: !plotting ? undefined : probe ? probe.at.map((v, k) => v + scale * probe.movement[k]) as Vec3 : peak?.at.map((v, k) => v + scale * skin!.displacement[peak.corner * 3 + k]) as Vec3 | undefined,
     };
-  }, [open, model, printed, print.plot, print.lines, study, plotting, shown, scale, colors, skin, probe, diagonal]);
+  }, [open, model, printed, print.plot, print.lines, study, plotting, shown, scale, plot, peak, skin, probe, diagonal]);
 
   function change(next: Partial<Study>) {
     setError(null);
@@ -277,7 +299,11 @@ export function useAnalyse({ open, model, saved, stale, onStudy, onSurface }: An
         {error && <p className="measure-error" role="alert">{error}</p>}
         {printing && <Compare tried={compared?.key === key && compared.cell === cell ? compared.tried : undefined} goal={study.goal} disabled={!!todo || part < 0 || stale || status !== null}
           onGoal={(goal) => change({ goal })} onRun={() => void compare()} onUse={(print) => change({ print })}/>}
-        {shown && skin && <Results answer={shown} previous={previous?.key === key ? previous : null} study={study} plotOn={plotOn} onPlot={setPlotOn} auto={auto} magnify={magnify} onMagnify={setMagnify} probe={probe} top={results} onLimits={(limits) => change({ limits })}/>}
+        {shown && skin && <Results answer={shown} previous={previous?.key === key ? previous : null} study={study} plotOn={plotOn} onPlot={setPlotOn} auto={auto} magnify={magnify} onMagnify={setMagnify} probe={probe} anchor={results} onLimits={(limits) => change({ limits })}
+          quantity={quantity} onQuantity={(next) => {
+            setWanted(next);
+            setTop(null);
+          }} values={values} peak={peak} top={top} onTop={setTop}/>}
       </>}
     </section>
   ) : null;
@@ -295,21 +321,33 @@ interface ResultsProps {
   magnify: number | null;
   onMagnify(value: number | null): void;
   probe: SkinHit | null;
-  top: RefObject<HTMLDivElement | null>;
+  anchor: RefObject<HTMLDivElement | null>;
   onLimits(limits: Limits): void;
+  quantity: Shown;
+  onQuantity(quantity: Shown): void;
+  /** The stress at each corner of the skin, and the highest, when a stress is shown. */
+  values?: Float32Array;
+  peak?: { value: number; at: Vec3 };
+  top: number | null;
+  onTop(top: number | null): void;
 }
 
-function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, auto, magnify, onMagnify, probe, top, onLimits }: ResultsProps) {
+function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, auto, magnify, onMagnify, probe, anchor, onLimits, quantity, onQuantity, values, peak, top, onTop }: ResultsProps) {
+  const choices = quantities[study.print?.solve ? 'printed' : 'solid'], title = choices.find(([name]) => name === quantity)?.[1];
+  const before = previous?.result.skin;
+  const peakBefore = useMemo(() => (before && quantity !== 'movement' ? highest(before, skinValues(before, quantity, study.print && layFlat(study.print.down, study.print.spin))).value : undefined), [before, quantity, study.print]);
+  const beside = useMemo(() => !!peak && !!result.skin && besideFace(result.skin, peak.at, new Set([...study.held, ...study.loaded].map((face) => face.index)), 2 * Math.max(...result.grid.size)), [peak, result, study.held, study.loaded]);
+  const highestStress = top ?? peak?.value ?? 0;
   const most = result.maxDisplacement;
   const change = previous && 100 * (most / previous.result.maxDisplacement - 1);
   // In a short window the results start below the edge of the card.
   useEffect(() => {
     // In braces: newer browsers return a promise here, which React would take for a clean-up.
-    top.current?.scrollIntoView({ block: 'start' });
-  }, [top, result]);
+    anchor.current?.scrollIntoView({ block: 'start' });
+  }, [anchor, result]);
   const slack = result.supportGap > 0.05 * Math.min(...result.grid.size);
   return (
-    <div className="analyse-results" ref={top}>
+    <div className="analyse-results" ref={anchor}>
       <div className="analyse-toggles">
         <label><input type="checkbox" checked={plotOn} onChange={(event) => onPlot(event.currentTarget.checked)}/> Show on the part</label>
         <label>Drawn <select aria-label="How much larger the movement is drawn" value={magnify ?? 'auto'} disabled={!plotOn} onChange={(event) => onMagnify(event.target.value === 'auto' ? null : Number(event.target.value))}>
@@ -319,7 +357,24 @@ function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, au
           {auto === 1 && <option value="auto">auto</option>}
         </select></label>
       </div>
-      {plotOn && <figure className="analyse-scale">
+      <label className="analyse-as">Colours show <select value={quantity} disabled={!plotOn} onChange={(event) => onQuantity(event.target.value as Shown)}>
+        <option value="movement">Movement</option>
+        {choices.map(([name, words]) => <option key={name} value={name}>{words}</option>)}
+      </select></label>
+      {plotOn && peak && <>
+        <figure className="analyse-scale">
+          <figcaption>{title}, MPa</figcaption>
+          <div style={{ background: `linear-gradient(90deg, ${bands})` }}/>
+          <p>{[0, 1, 2, 3].map((third) => <span key={third}>{text(Number(((highestStress * third) / 3).toPrecision(3)))}</span>)}</p>
+        </figure>
+        <NumberField label="Top of the scale" unit="MPa" min={0} value={top} placeholder={text(Number(peak.value.toPrecision(3)))} onChange={onTop}/>
+        <p className="measure-hint">Highest <strong>{text(Number(peak.value.toPrecision(3)))} MPa</strong> at {peak.at.map((v) => text(Math.round(v * 10) / 10)).join(', ')} mm{probe ? '.' : ', where the dot is.'}{peakBefore !== undefined && ` With ${text(previous!.cell)} mm bricks it was ${text(Number(peakBefore.toPrecision(3)))}.`}</p>
+        {result.thinShare > 0.02 && <p className="measure-note">Some walls have fewer than five bricks through their thickness. With one or two, the stress there can read half of what it is. Use a smaller brick size.</p>}
+        {beside ? <p className="measure-note">That is beside a fixed or loaded face, where the number depends on how the part is held here and on the brick size. Give the scale a lower top to see the rest of the part.</p>
+          : peakBefore !== undefined && Math.abs(peak.value - peakBefore) > steadyWithin * peak.value && <p className="measure-note">The highest stress still changes with the brick size. In a sharp inside corner it always will. Elsewhere, use smaller bricks.</p>}
+        <p className="measure-hint">{study.print?.solve ? 'This is the stress in the walls and solid layers.' : 'This is the stress in solid plastic. Choose “as printed” for that in a print.'} At holes and edges it comes out too low with large bricks. It does not say whether the part breaks.</p>
+      </>}
+      {plotOn && !peak && <figure className="analyse-scale">
         <figcaption>Movement, mm</figcaption>
         <div style={{ background: `linear-gradient(90deg, ${ramp.join(', ')})` }}/>
         <p><span>0</span><span>{text(most / 2)}</span><span>{text(most)}</span></p>
@@ -331,7 +386,7 @@ function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, au
           {probe && <Row title="Point" value={probe.movement}/>}
         </tbody>
       </table>
-      {plotOn && <p className="measure-hint">{probe ? `The point is at ${probe.at.map((v) => text(Math.round(v * 1000) / 1000)).join(', ')} mm.` : 'Click the part to read a point.'}</p>}
+      {plotOn && <p className="measure-hint">{probe ? `The point is at ${probe.at.map((v) => text(Math.round(v * 1000) / 1000)).join(', ')} mm.` : 'Click the part to read a point.'}{probe && values && <> The stress there is <strong>{text(Number(probe.weights.reduce((sum, w, q) => sum + w * values[probe.corner + q], 0).toPrecision(3)))} MPa</strong>.</>}</p>}
       <table>
         <thead><tr><th scope="col">N</th><th scope="col">X</th><th scope="col">Y</th><th scope="col">Z</th><th scope="col">Total</th></tr></thead>
         <tbody>
@@ -343,7 +398,7 @@ function Results({ answer: { result, cell }, previous, study, plotOn, onPlot, au
       {study.print?.solve && <p className="measure-note">Taken as printed, with stiffness numbers that are not measured. Compare designs with it.</p>}
       {result.stress && <Damage stress={result.stress} previous={previous?.result.stress} limits={study.limits} force={length(result.applied)} onLimits={onLimits}/>}
       {previous && <p className="measure-hint">With {text(previous.cell)} mm bricks it was {text(previous.result.maxDisplacement)} mm, {Math.abs(change!) < 0.05 ? 'the same' : `so this is ${text(Number(Math.abs(change!).toFixed(1)))}% ${change! > 0 ? 'more' : 'less'}`}.</p>}
-      {result.thinShare > 0.02 && <p className="measure-note">{Math.round(100 * result.thinShare)}% of the part has fewer than five bricks through its thickness. Thin walls then look stiffer than they are. Use a smaller brick size.</p>}
+      {result.thinShare > 0.02 && !(plotOn && peak) && <p className="measure-note">{Math.round(100 * result.thinShare)}% of the part has fewer than five bricks through its thickness. Thin walls then look stiffer than they are. Use a smaller brick size.</p>}
       {slack && <p className="measure-note">A fixed face is not in line with the bricks, so what is held lies up to {text(result.supportGap)} mm away from it. Smaller bricks bring it closer.</p>}
     </div>
   );

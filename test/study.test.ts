@@ -84,7 +84,8 @@ test('the 100 mm bar, picked face by face: three faces that slide, 100 N, 0.05 m
   assert.equal(studyProblem(study), undefined);
   assert.deepEqual(study.held.map(facing), ['−X', '−Y', '−Z']);
   const mesh = model.preview.meshes[0];
-  assert.equal(suggestedCell(mesh), 1.7);
+  // 2 x volume / area is 20000 / 4200 = 4.76 mm, and a quarter of that is the brick.
+  assert.equal(suggestedCell(mesh), 1.2);
   const result = solveStudy(studyJob(study, builder.surface(model, 0), suggestedCell(mesh)));
   // F L / (E A) = 100 * 100 / (2000 * 100).
   near(result.loadedFaces[0][0], 0.05, 1e-4, 'elongation');
@@ -239,4 +240,10 @@ test('limits and the goal of a comparison are kept, do not touch an answer, and 
   const bad = readStudy({ ...study, limits: { pull: -3, open: 'strong' }, goal: { most: 0, within: 4 } })!;
   assert.equal(bad.limits, undefined);
   assert.deepEqual(bad.goal, { most: 1, within: 0.3 });
+});
+
+test('a bracket of thin plates gets bricks by its walls, not by its outside', async () => {
+  // 100 x 40 x 6 mm with a 34 mm upright of 6 mm: 32160 mm³ and 12808 mm², so walls of about 5.02 mm. Its smallest outside is 40 mm.
+  const { preview } = await build('cube([100, 40, 6]); cube([6, 40, 40]);');
+  assert.equal(suggestedCell(preview.meshes[0]), 1.3);
 });

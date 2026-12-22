@@ -1446,7 +1446,7 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 ### Not covered
 
 - Curved faces, so a bolt hole cannot be held or loaded yet. The weight of the part, and assemblies.
-- The brick size that the page picks is six through the smallest side of the whole part, not through its thinnest wall. The warning covers the rest.
+- The brick size that the page picks is six through the smallest side of the whole part, not through its thinnest wall. The warning covers the rest. *(22 December 2026: now by the usual wall too, F75.)*
 
 **Added on 22 December 2026 at the owner's request: round faces can be fixed and loaded** (`shape` in `FaceRef`). They cannot slide, because the solver holds nodes along x, y and z only.
 
@@ -1550,7 +1550,10 @@ The owner asked for the frame first, to improve later.
 - **Stress in the plastic** in the Analyse panel (`src/components/Damage.tsx`), only for a part taken as printed. Limits are saved in the study and start empty.
 - **`damageInterval`** in `src/fea/bench.ts` and `docs/bench/damage-log.csv`: the two loads that the first damage lies between.
 - **F73. A beam of solid walls against beam theory.** 100 × 10 × 10 mm, 10 N at the end: 6 MPa at the most on one line, and 5.66 MPa reached by 8 mm³ of it. The solver is within 4% with 1 mm bricks.
-- **To improve:** the directions of the lines (pull along and across a line are one number now, the strongest in the layer), buckling, the infill itself, walls coming off it, a picture of the stress on the part, and limits from tests.
+- **Stress in bands of colour** (asked for by the owner): `src/fea/stress.ts` carries the stress from the integration points to the nodes and averages the bricks that meet there by the plastic they hold. `src/fea/contour.ts` turns it into one number and cuts the drawn triangles along nine bands. It works for solid parts too, with von Mises and the strongest pull and pressure. The skin of a result holds the six numbers for each corner, so another picture needs no new solve.
+- **F74. Surface stress against other answers.** On a bent beam it is 1% over 6FL/(bh²). At a 12 mm hole in a pulled plate the highest von Mises stress is 0.76 MPa with 1 mm bricks, 0.74 with 1.5 and 0.68 with 2. CalculiX with ten-node tetrahedra gives 0.84, and Howland's figure is 0.843. When the plate is bent it is 1.57 against 1.70. So a peak comes out low, by 8 to 9% with 1 mm bricks.
+- **F75. The page picked bricks that were too large for a bracket.** Six through the smallest outside gave 6.7 mm bricks to an L of 6 mm plates. It moved 1.13 mm and not 2.25, and the highest stress was 1.8 MPa and not 4.0, where 6FL/(bh²) gives 3.9. The card did warn about thin walls. The size is now also at most a quarter of 2 × volume / area, the thickness of a usual wall, which gives 1.2 mm there.
+- **To improve:** the directions of the lines (pull along and across a line are one number now, the strongest in the layer), buckling, the infill itself, walls coming off it, a view inside the part, and limits from tests.
 
 ## Phase 22. Compare print settings and extend coverage (started 22 December 2026)
 

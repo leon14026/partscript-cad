@@ -74,6 +74,8 @@ export interface Skin {
   positions: Float32Array<ArrayBuffer>;
   /** The movement of each corner, mm. */
   displacement: Float32Array<ArrayBuffer>;
+  /** The stress at each corner, xx, yy, zz, yz, zx, xy, MPa. In a print it is that of the walls and solid layers. */
+  stress: Float32Array<ArrayBuffer>;
   /** The face of the part each triangle belongs to. */
   faceOf: Uint32Array<ArrayBuffer>;
 }
