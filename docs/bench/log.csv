@@ -1,0 +1,10 @@
+date,beam,print_batch,filament,walls,infill_percent,nozzle_C,room_C,beam_grams,width_mm,height_mm,span_mm,hung_grams_total,reading_mm,direction,note
+,,,,,,,,,,,180,,,empty hanger,
+,,,,,,,,,,,180,,,up,
+,,,,,,,,,,,180,,,up,
+,,,,,,,,,,,180,,,up,
+,,,,,,,,,,,180,,,up,
+,,,,,,,,,,,180,,,down,
+,,,,,,,,,,,180,,,down,
+,,,,,,,,,,,180,,,down,
+,,,,,,,,,,,180,,,back to empty hanger,

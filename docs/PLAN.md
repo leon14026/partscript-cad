@@ -32,7 +32,8 @@ Phases 1 and 2 come first, in that order. After them, phases 3 to 7 are independ
 - **Phase 17, the structural solver, is built and checked (21 December 2026) and merged into `main`.** It passes the plan's thresholds, and the owner's laptop solves its largest study in 4.9 s. What was built and measured is under Phase 17.
 - **Phase 18, the Analyse tool, is built, checked and published with the owner's yes (21 December 2026).** The owner set up the bar on the live site the same day and read 0.05 mm.
 - **Phase 19 is started (21 December 2026).** Its **Print and layers** panel is published with the owner's yes. The layers, the side on the bed and the preview of a layer cut are built and compared with a slicer. The share of wall, solid layer and infill in each brick and the directions of the lines are worked out and tested, but the solver does not use them yet.
-- **Phases 20–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
+- **Phase 20 is started (22 December 2026) on `fea/phase-20`.** The bench rig is designed and waits for the owner's first beam.
+- **Phases 21 and 22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
 
 - **Phase 1: done (17 November 2026).** Differences from the text below, so later phases read true: `BuiltModel.solids` is now `BuiltModel.entries` (each an exact solid or a faceted mesh, see `CachedSolid` in `build.ts`). `unsupported()` returns a descriptive reason, for example `hull`, `scale` or `cylinder with $fn`. `meshToSolid` in `solid.ts` uses `sew` and `makeSolid` per shell, not `sewAndSolidify` (F18). `summary.ts` holds the sentence about faceted parts. The tests are `test/mesh.test.ts` and `test/faceted.test.ts`.
 - **Phase 2: done (17 November 2026).** `partTag(name)` in `assembly.ts` is the hash. `nodeTag(node)` in `csg.ts` reads a render node's tag. `PartSpec` gained `inline` and `colorGiven`, and `file` is optional. A part wrapped in `translate()` or another operation is an error. The tests are the last six in `test/assembly.test.ts`.
@@ -1489,7 +1490,11 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 - **F66. One mixture for a whole brick is not good enough.** An 8 mm beam with 0.8 mm skins and a core a twentieth as stiff, in 2 mm bricks, loses 22% of its bending stiffness, because the skin is smeared over the brick. With a mixture for each of the eight integration points (`eighths`) it is within 3% with 1 mm bricks wherever the grid falls, and with 2 mm bricks 1.3% low when the grid starts at the face and up to 8.4% low when it does not. This is a sum by hand over the section, not a solve.
 - **F67. The owner's OrcaSlicer 2.5.0 gives 13.53 g, and Print and layers gives 13.67 g, 1.0% more** (22 December 2026). The part is a 60 × 40 × 20 mm step with a 12 mm hole, with the "0.20mm Standard" profile and generic PLA for this printer, 4 and 4 solid layers and no minimum thickness. PrusaSlicer 2.7.2 with gyroid gives 13.81 g at 1.24 g/cm³.
 
-## Phase 20. Calibrate stiffness with a bench fixture (proposed)
+## Phase 20. Calibrate stiffness with a bench fixture (started 22 December 2026)
+
+**What the owner has (22 December 2026):** Ender-3 V3 KE, OrcaSlicer 2.5.0, PLA and two PETGs, a scale, calipers or a dial indicator, a phone on a stand, and weights up to about 2 kg.
+
+**Changed from the first design.** The pilot beam is 200 × 20 × 8 mm on a 180 mm span, not 120 on 100. The movement goes with the cube of the span, so it is 5.8 times larger: about 1.5 to 3 mm at 2 kg instead of 0.3 to 0.5, against an indicator that reads 0.01. It has 15% infill and not 20%, because that is the owner's standard profile and the one whose plastic is compared (F67). The rig, a blank log and a worked calculation are in `docs/bench/`, and the sum is `bendingStiffness` in `src/fea/bench.ts`. Nothing is printed or measured yet.
 
 **Owner decision, 18 December 2026.** Assume ordinary DIY equipment throughout. University equipment may become available later. No phase depends on it. Ask which printer, slicer, filament, scale and displacement measurement are available before freezing the first profile.
 
@@ -1506,7 +1511,7 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 
 **Acceptance**
 
-- [ ] A synthetic load series recovers a known stiffness and rejects insufficient resolution. Publish a blank bench log and one reproducible worked calculation. Preserve the owner's private files outside git.
+- [ ] A synthetic load series recovers a known stiffness and rejects insufficient resolution. Publish a blank bench log and one reproducible worked calculation. Preserve the owner's private files outside git. *(22 December 2026: tested in `test/bench.test.ts`, and the log and the calculation are in `docs/bench/`. Published when this branch is.)*
 - [ ] Freeze the fit before checking an unseen geometry and print batch. Report individual errors, median absolute percentage error and worst underprediction of deflection. Aim for ≤15% median error as a research target. Limit comparisons to supported conditions. If the target is missed, keep the model experimental and document where it fails.
 
 ## Phase 21. Estimate the onset of damage (proposed)
