@@ -31,7 +31,7 @@ Phases 1 and 2 come first, in that order. After them, phases 3 to 7 are independ
 
 - **Phase 17, the structural solver, is built and checked (21 December 2026) and merged into `main`.** It passes the plan's thresholds, and the owner's laptop solves its largest study in 4.9 s. What was built and measured is under Phase 17.
 - **Phase 18, the Analyse tool, is built, checked and published with the owner's yes (21 December 2026).** The owner set up the bar on the live site the same day and read 0.05 mm.
-- **Phase 19 is started (21 December 2026) on `fea/phase-19`.** The layers, the side on the bed and the preview of a layer cut are built and compared with a slicer. The share of wall, solid layer and infill in each brick and the directions of the lines are worked out and tested, but the solver does not use them yet.
+- **Phase 19 is started (21 December 2026).** Its **Print and layers** panel is published with the owner's yes. The layers, the side on the bed and the preview of a layer cut are built and compared with a slicer. The share of wall, solid layer and infill in each brick and the directions of the lines are worked out and tested, but the solver does not use them yet.
 - **Phases 20–22 (18 December 2026): proposed, no implementation yet.** FDM structural studies start with solver verification. The owner expects DIY tests only. Lab access is optional. See the six phases after Phase 16.
 
 - **Phase 1: done (17 November 2026).** Differences from the text below, so later phases read true: `BuiltModel.solids` is now `BuiltModel.entries` (each an exact solid or a faceted mesh, see `CachedSolid` in `build.ts`). `unsupported()` returns a descriptive reason, for example `hull`, `scale` or `cylinder with $fn`. `meshToSolid` in `solid.ts` uses `sew` and `makeSolid` per shell, not `sewAndSolidify` (F18). `summary.ts` holds the sentence about faceted parts. The tests are `test/mesh.test.ts` and `test/faceted.test.ts`.
@@ -1459,7 +1459,7 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 **Acceptance**
 
 - [ ] Compare box, thin rib, through-hole and stepped roof layers against slicer previews. Fractions sum to one inside the part. Solid thin sections have zero sparse core. Rotating the build changes the layers while the force stays fixed. *(21 December 2026: tested, and the volumes of each region agree with the slicer. The pictures of single layers are not compared yet.)*
-- [ ] Compare predicted material volume with sliced extrusion excluding supports and purge, then weigh prints when available. Proposed mass error target is 5%. Record deviations and reject unsupported cases. *(21 December 2026: within 5% of PrusaSlicer, F64. No print is weighed yet.)*
+- [ ] Compare predicted material volume with sliced extrusion excluding supports and purge, then weigh prints when available. Proposed mass error target is 5%. Record deviations and reject unsupported cases. *(21 December 2026: within 5% of PrusaSlicer, F64. 22 December: 1.0% from the owner's OrcaSlicer, F67. No print is weighed yet.)*
 
 ### What is built so far
 
@@ -1485,8 +1485,9 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
   | Stepped roof | +1.3% | +1.0% | −1.1% |
   | Slope | +3.9% | −0.6% | −0.3% |
 
-- **F65. The owner prints on a Creality Ender-3 V3 KE** with the standard 0.4 mm nozzle, in PLA, Elegoo Rapid PETG and Creality CR-PETG. The starting profile is OrcaSlicer's own "0.20mm Standard" for this printer: 0.42 mm outer lines, 0.45 mm others, 2 walls, 4 and 4 solid layers, 15% cross hatch, cores under 10 mm² filled. PrusaSlicer 2.7.2 has no cross hatch, so that pattern is not checked, and OrcaSlicer itself could not be run here.
+- **F65. The owner prints on a Creality Ender-3 V3 KE** with the standard 0.4 mm nozzle, in PLA, Elegoo Rapid PETG and Creality CR-PETG. The starting profile is OrcaSlicer's own "0.20mm Standard" for this printer: 0.42 mm outer lines, 0.45 mm others, 2 walls, 4 and 4 solid layers, 15% cross hatch, cores under 10 mm² filled. PrusaSlicer 2.7.2 has no cross hatch, so that pattern was not checked there.
 - **F66. One mixture for a whole brick is not good enough.** An 8 mm beam with 0.8 mm skins and a core a twentieth as stiff, in 2 mm bricks, loses 22% of its bending stiffness, because the skin is smeared over the brick. With a mixture for each of the eight integration points (`eighths`) it is within 3% with 1 mm bricks wherever the grid falls, and with 2 mm bricks 1.3% low when the grid starts at the face and up to 8.4% low when it does not. This is a sum by hand over the section, not a solve.
+- **F67. The owner's OrcaSlicer 2.5.0 gives 13.53 g, and Print and layers gives 13.67 g, 1.0% more** (22 December 2026). The part is a 60 × 40 × 20 mm step with a 12 mm hole, with the "0.20mm Standard" profile and generic PLA for this printer, 4 and 4 solid layers and no minimum thickness. PrusaSlicer 2.7.2 with gyroid gives 13.81 g at 1.24 g/cm³.
 
 ## Phase 20. Calibrate stiffness with a bench fixture (proposed)
 
