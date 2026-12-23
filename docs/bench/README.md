@@ -44,6 +44,20 @@ Do this after the bending test. It gives the stiffness in a twist, which the pag
 
 The twist is the angle of the line through the front marks less that of the line through the back marks, and what counts is how it changes from the first photo. For example, 500 g more is a moment of 0.5 × 9.81 × 0.1 = 0.49 N·m. The beam also sags, which moves the front arm but does not tilt it.
 
+## Sagging for a week
+
+Do this last, because the beam may stay a little bent. It shows how much more a print bends when the weight stays on (creep).
+
+1. Let the beam rest without weight for a night after the other tests, and take the arms off. Then set it up as in the bending test, in a room that keeps about the same temperature, out of the sun and away from heating, and where nobody bumps into it. Leave 3 cm between the bag and the cushion. The bag must never touch it.
+2. Read with the empty bag hanging.
+3. Put about 2 kg in the bag in one go and start a timer. Weigh what you add.
+4. Read after 1 minute, 10 minutes, 1 hour, 1 day, 3 days and 7 days. Leave the bridge in place, and set the closed calipers to zero before each visit. Write down the real time and the room temperature every time. A few hours early or late is fine from day 1.
+5. Take the 2 kg off, leave the empty bag, and read after 1 minute, 1 hour and 1 day.
+
+Start again if the bag touches the cushion or a support slides. The stress is about 4 MPa, taken as a solid beam, and 2 kg bends it about 1.6 mm at 1700 MPa.
+
+The bend is a reading less the first one. The growth is the bend at that time divided by the bend after 1 minute. For example, with readings of 36.00 mm empty, 37.60 mm after 1 minute and 37.92 mm after 7 days, it is 1.92 / 1.60 = 1.20, so 20% more. If readings repeat within 0.03 mm, a growth under about 3% can't be told from none. One week says nothing certain about a year.
+
 ## Looking for the first damage
 
 This is for later (`docs/PLAN.md`, Phase 21), and only with a fresh beam that is not needed for stiffness any more. Wear eye protection, keep the cushion under the weight, and agree on the largest weight before you start. Stop there even when nothing has happened.

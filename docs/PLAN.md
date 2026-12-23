@@ -1452,6 +1452,13 @@ Keep TPU, assemblies, contacts, impact, creep, fatigue, print distortion, large 
 - **Left:** a twist test with the beam of Phase 20. The steps are in `docs/bench/README.md`: a printed cross-arm at each end of 120 mm of beam, a weight on one end of the front arm, and photos taken along the beam. The angle between the arms in a photo is the twist, whatever the beam sags and the clamp gives. It should be about 4° for 500 g if the plastic has 1,700 MPa. Calipers would twist the beam with their own weight. It mostly measures the stiffness within the layers. A shaft printed upright depends on the stiffness between them and needs its own test piece. After that G gets its own numbers, within and between layers, and the range goes or shrinks.
 - **Not in it:** large turns (the card warns above 10°), warping that is held back at a loaded face, and strength. In a twist prints part between the layers.
 
+### Next after the measurements: sagging over time (23 December 2026, asked for by the owner)
+
+- Plastic keeps bending slowly under a load that stays on (creep). The page only gives the bend right after loading. This is the narrow problem the owner chose to look at first, starting with Rapid PETG and then PLA. It stays out of phases 17 to 22, and nothing is built until there is a measured curve.
+- Published for PLA: a printed beam went from 2.1 to 3.0 mm in a week at 29 °C (doi 10.1515/eng-2024-0084), and another had a stiffness of 1040 MPa after 170 hours against 1860 MPa on the datasheet (arXiv 2302.11240). No curve for Rapid PETG was found.
+- **First step:** the week-long test in `docs/bench/README.md`, by the owner. If the beam does not measurably sag, stop here.
+- **If it does:** show the bend after a chosen time as a range, only for a filament with a curve and near the temperature it was measured at. Before that, test whether the growth is the same at half the weight and with another infill, because one curve for every part depends on both.
+
 ### Not covered
 
 - Curved faces, so a bolt hole cannot be held or loaded yet. The weight of the part, and assemblies.
